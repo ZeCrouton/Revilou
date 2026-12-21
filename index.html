@@ -103,6 +103,12 @@ strong.t{color:var(--accent);font-weight:700}
 details summary{cursor:pointer;font-weight:600}
 .sub{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:12px}
 .foot>summary{color:var(--muted);font-weight:600}
+.mat{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:6px 14px;min-height:40px;font:inherit;font-weight:600;cursor:pointer}
+.mat[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mat.add{border-style:dashed;color:var(--accent)}
+.matin{flex:1;min-width:150px;max-width:260px}
+.lbl{font-weight:600;font-size:.9rem}
+.grp{margin:10px 0 -6px;color:var(--muted)}
 .days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:96px}
 .day{background:var(--accent);border-radius:6px 6px 2px 2px}
 .day.off{background:var(--soft)}
@@ -691,7 +697,7 @@ let cfg = {n: 10, f: 'deux'};
 let draft = {title: '', text: '', open: false};
 let busy = '';
 let confirmDel = false;
-window.addEventListener('hashchange', () => { S = null; confirmDel = false; render(); window.scrollTo(0, 0);
+window.addEventListener('hashchange', () => { S = null; confirmDel = false; matNew = null; matOpen = false; render(); window.scrollTo(0, 0);
   if(pendingStart){ const f = pendingStart; pendingStart = null; f(); } });
 function go(hash){ if(location.hash === hash || (!location.hash && hash === '#')){ S = null; render(); } else location.hash = hash; }
 
@@ -776,6 +782,23 @@ function todayCard(){
       h('button', {class: 'btn ghost', onclick: () => go('#progres')}, 'Voir tout')), note);
 }
 let footOpen = false; // panneau « Partage et sauvegardes » ouvert ou non
+// Matières : un simple nom sur le cours (c.mat). La liste vient des cours eux-mêmes, rien à gérer à part :
+// une matière qui n'a plus de cours disparaît d'elle-même.
+const mats = () => [...new Set(DB.courses.filter(c => !c.example && c.mat).map(c => c.mat))].sort((a, b) => a.localeCompare(b, 'fr'));
+let matNew = null, matOpen = false; // saisie d'une nouvelle matière ; sélecteur ouvert sur la page du cours
+function matPicker(cur, pick){
+  const box = h('div', {class: 'row', role: 'group', 'aria-label': 'Matière'});
+  const chip = (v, l) => h('button', {class: 'mat', 'aria-pressed': String((cur || '') === v), onclick: () => { matNew = null; pick(v); }}, l);
+  const list = mats(); if(cur && !list.includes(cur)) list.push(cur); // matière tout juste créée, pas encore portée par un cours
+  box.append(chip('', 'Aucune'), ...list.map(m => chip(m, m)));
+  const ok = () => { const v = (matNew || '').trim().replace(/\s+/g, ' '); if(!v) return;
+    matNew = null; pick(mats().find(m => norm(m) === norm(v)) || cap(v)); }; // « anatomie » rejoint « Anatomie » si elle existe
+  if(matNew === null) box.append(h('button', {class: 'mat add', onclick: () => { matNew = ''; render(); setTimeout(() => { const i = document.getElementById('matnew'); if(i) i.focus(); }); }}, '+ Nouvelle matière'));
+  else box.append(h('input', {type: 'text', id: 'matnew', class: 'matin', placeholder: 'Ex. : Anatomie', 'aria-label': 'Nom de la nouvelle matière', maxlength: 40, value: matNew,
+      oninput: e => matNew = e.target.value, onkeydown: e => { if(e.key === 'Enter') ok(); if(e.key === 'Escape'){ matNew = null; render(); } }}),
+    h('button', {class: 'btn primary', onclick: ok}, 'OK'));
+  return box;
+}
 function homeView(){
   const frag = [], today = todayCard(), mine = DB.courses.some(c => !c.example);
   if(today) frag.push(h('h1', null, 'Aujourd\'hui'), today);
@@ -783,14 +806,18 @@ function homeView(){
       mine && !draft.open ? h('button', {class: 'btn', onclick: () => { draft.open = true; render(); }}, '+ Ajouter un cours') : null),
     mine ? null : h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates.')));
   if(!mine || draft.open) frag.push(addPanel());
-  DB.courses.forEach(c => {
+  // Rangés par matière dès qu'il en existe une ; le reste (et l'exemple) à la fin.
+  const ms = mats(), rest = DB.courses.filter(c => c.example || !c.mat);
+  const groups = ms.length ? [...ms.map(m => [m, DB.courses.filter(c => !c.example && c.mat === m)]), ['Sans matière', rest]] : [[null, DB.courses]];
+  groups.forEach(([m, list]) => { if(m && list.length) frag.push(h('h3', {class: 'grp'}, m)); list.forEach(courseBtn); });
+  function courseBtn(c){
     const A = analysis(c), st = courseStats(A), busyAI = aiBusy.has(c.id);
     frag.push(h('button', {class: 'course', onclick: () => go('#c-' + c.id)},
       h('h3', null, c.title),
       st.weak ? h('span', {class: 'chip warn'}, st.weak + ' à revoir') : (c.example ? h('span', {class: 'chip'}, 'Exemple') : null),
       busyAI || !A.ai ? h('div', {class: 'meta small muted'}, busyAI ? 'L\'IA prépare ce cours…' : 'Questions simples, préparées sans l\'IA') : null,
       h('div', {class: 'meta progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé'))));
-  });
+  }
   // Partage, sauvegardes et mention de l'IA : utiles, mais pas tous les jours. Une ligne qui dit l'essentiel, le détail derrière.
   const code = syncCode(), wait = /attente/.test(syncInfo), sp = syncPanel(), bp = backupPanel(); sp.className = bp.className = 'sub';
   frag.push(h('details', {class: 'card foot', open: footOpen || (code && wait), ontoggle: e => footOpen = e.target.open},
@@ -808,7 +835,9 @@ function addPanel(){
     h('span', null, 'Dépose un PDF ou un fichier texte ici'),
     h('button', {class: 'btn primary', onclick: () => fileIn.click(), disabled: !!busy}, 'Choisir des fichiers'), fileIn,
     busy ? h('span', {role: 'status'}, busy) : h('span', {class: 'small'}, 'Un cours par fichier'));
-  box.append(h('h2', null, 'Ajouter un cours'), drop,
+  box.append(h('h2', null, 'Ajouter un cours'),
+    h('div', {class: 'field'}, h('span', {class: 'lbl'}, 'Matière ', h('span', {class: 'small muted'}, '(facultatif)')), matPicker(draft.mat, v => { draft.mat = v; render(); })),
+    drop,
     h('div', {class: 'field'}, h('label', {for: 'ttl'}, 'Ou colle ton cours'),
       h('input', {type: 'text', id: 'ttl', placeholder: 'Titre du cours', value: draft.title, oninput: e => draft.title = e.target.value}),
       h('textarea', {id: 'txt', placeholder: 'Colle ici le texte de ton cours…', oninput: e => draft.text = e.target.value}, draft.text)),
@@ -819,13 +848,14 @@ function addPanel(){
 }
 function addCourse(title, text){
   const c = {id: uid(), title: title.trim() || 'Nouveau cours', text, created: Date.now(), u: Date.now(), by: DEV};
+  if(draft.mat) c.mat = draft.mat;
   DB.courses.unshift(c); save();
   aiQueue(c);
   return c;
 }
 function addPasted(){
   if(draft.text.trim().length < 80){ toast('Colle un texte un peu plus long (au moins quelques phrases).'); return; }
-  const c = addCourse(draft.title, draft.text); draft = {title: '', text: '', open: false}; go('#c-' + c.id);
+  const c = addCourse(draft.title, draft.text); draft = {title: '', text: '', open: false, mat: ''}; go('#c-' + c.id);
 }
 async function importFiles(files){
   files = files.filter(Boolean); if(!files.length) return;
@@ -840,7 +870,7 @@ async function importFiles(files){
       last = addCourse(f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' '), text);
     }catch(e){ toast('Lecture impossible : ' + (e && e.message ? e.message : f.name)); }
   }
-  busy = ''; draft.open = false;
+  busy = ''; draft.open = false; draft.mat = '';
   if(last && files.length === 1) go('#c-' + last.id); else render();
 }
 // Remet ce qu'une sauvegarde contient et qui manque aujourd'hui, sans rien effacer de ce qui a été fait depuis.
@@ -936,6 +966,8 @@ function courseView(r){
   const head = h('div', {class: 'sec'},
     h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours'),
     h('h1', null, c.title),
+    c.example ? null : matOpen ? matPicker(c.mat, v => { if(v) c.mat = v; else delete c.mat; c.u = Date.now(); matOpen = false; save(); render(); })
+      : h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => { matOpen = true; render(); }}, c.mat ? 'Matière : ' + c.mat + ' · changer' : 'Ranger dans une matière'),
     h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé')),
     aiLine(c));
   const nav = h('div', {class: 'tabs', role: 'tablist'}, tabs.map(([k, l]) => h('button', {class: 'tab', role: 'tab', 'aria-selected': String(r.tab === k), onclick: () => go('#c-' + c.id + '-' + k)}, l)));
