@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#5B3F96"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png">
 <style>html{color-scheme:light dark}body{margin:0}</style></head><body>
 <title>Revilou</title>
-<meta name="claude:search" content="Revilou génère des fiches de révision, des flashcards, des textes à trous, des QCM et des vrai ou faux à partir de cours collés ou importés en PDF. Tout se fait dans le navigateur, sans compte ni IA, et suit les erreurs pour revoir ce qui est raté. Pensé pour les études d'infirmière, avec valeurs usuelles et définitions.">
+<meta name="claude:search" content="Revilou génère des fiches de révision, des flashcards, des textes à trous, des QCM et des vrai ou faux à partir de cours collés ou importés en PDF. Tout se fait dans le navigateur, sans compte, avec une IA gratuite (Gemini) qui prépare les questions, et suit les erreurs pour revoir ce qui est raté. Pensé pour les études d'infirmière, avec valeurs usuelles et définitions.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -232,9 +232,9 @@ function defOf(sentence){
 /* ---------- Analyse d'un cours ---------- */
 const AN = new Map();
 function analysis(c){
-  const key = c.id + ':' + c.text.length + ':' + hash(c.text.slice(0, 200));
+  const key = c.id + ':' + c.text.length + ':' + hash(c.text.slice(0, 200)) + ':' + (c.ai ? c.ai.at : '');
   if(AN.has(key)) return AN.get(key);
-  const A = analyze(c.text); AN.set(key, A); return A;
+  const A = c.ai ? fromAI(c.ai.data) : analyze(c.text); AN.set(key, A); return A;
 }
 function analyze(text){
   const units = parseUnits(text);
@@ -298,6 +298,87 @@ function analyze(text){
   return {sents, secs, terms, clozes, cards, wordPool, termRe};
 }
 
+/* ---------- Génération par IA (Gemini, offre gratuite) ---------- */
+// Relais Cloudflare (dossier worker/) : il garde la clé Gemini secrète.
+const AI_URL = 'https://revilou-ia.nvz-photos.workers.dev';
+// Si un modèle est saturé (503) ou à court de quota (429), on passe au suivant.
+// Les 2.5 sont fermés aux nouveaux comptes (404, décembre 2026).
+const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-flash-latest', 'gemini-3.8-flash'];
+const AI_PAUSES = [0, 15000, 45000]; // 3 tours : les pics de charge de Gemini durent souvent moins d'une minute
+// shortcut: nombre de questions fixe, quelle que soit la longueur du cours ; à moduler si les gros cours manquent de questions.
+const AI_PROMPT = `Tu es un formateur en IFSI (institut de formation en soins infirmiers). Voici le texte brut d'un cours, souvent extrait d'un PDF de diapositives.
+Le texte peut contenir du bruit : numéros de page, nom de l'enseignant répété en pied de page, bibliographie, URL, fragments coupés. Ignore tout ce bruit.
+
+Produis du matériel de révision en français, fidèle au cours, sans rien inventer :
+- "fiche" : les notions clés, regroupées par partie, en phrases courtes et complètes.
+- "cartes" : flashcards question/réponse sur les notions, définitions, valeurs, dates, personnes importantes.
+- "qcm" : questions à 4 choix. Les mauvaises réponses doivent être plausibles et du même type que la bonne (une date contre des dates, une personne contre des personnes). Une seule bonne réponse. Explication courte tirée du cours.
+- "vraiFaux" : affirmations, dont environ la moitié fausses ; une affirmation fausse doit être corrigée dans l'explication.
+- "trous" : phrases du cours où l'on cache un mot ou une expression clé (jamais un mot banal, jamais un numéro de page). Mets le trou sous la forme "___".
+
+Chaque question doit avoir du sens seule, sans voir la diapositive. Ne pose jamais de question sur la bibliographie, les références d'ouvrages, les URL ou les numéros de page.
+Vise environ 15 cartes, 15 QCM, 10 vrai/faux, 10 trous.
+
+COURS :
+`;
+const sS = {type: 'STRING'}, sA = items => ({type: 'ARRAY', items});
+const AI_SCHEMA = {type: 'OBJECT', properties: {
+  fiche: sA({type: 'OBJECT', properties: {partie: sS, points: sA(sS)}, required: ['partie', 'points']}),
+  cartes: sA({type: 'OBJECT', properties: {question: sS, reponse: sS}, required: ['question', 'reponse']}),
+  qcm: sA({type: 'OBJECT', properties: {question: sS, choix: sA(sS), bonne: {type: 'INTEGER'}, explication: sS}, required: ['question', 'choix', 'bonne', 'explication']}),
+  vraiFaux: sA({type: 'OBJECT', properties: {affirmation: sS, vrai: {type: 'BOOLEAN'}, explication: sS}, required: ['affirmation', 'vrai', 'explication']}),
+  trous: sA({type: 'OBJECT', properties: {phrase: sS, reponse: sS}, required: ['phrase', 'reponse']}),
+}, required: ['fiche', 'cartes', 'qcm', 'vraiFaux', 'trous']};
+const aiBusy = new Set(); let aiQ = Promise.resolve();
+// Un cours à la fois, pour ne pas épuiser le quota par minute.
+function aiQueue(c){ if(aiBusy.has(c.id)) return; aiBusy.add(c.id); softRender(); aiQ = aiQ.then(() => aiRun(c)); }
+async function aiRun(c){
+  const text = c.text; let err = 'aucun modèle disponible'; const gone = new Set();
+  try{
+    tours: for(const pause of AI_PAUSES){
+    if(pause) await new Promise(ok => setTimeout(ok, pause));
+    for(const m of AI_MODELS){
+      if(gone.has(m)) continue;
+      let r;
+      try{ r = await fetch(`${AI_URL}/?model=${m}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({contents: [{role: 'user', parts: [{text: AI_PROMPT + text}]}], generationConfig: {responseMimeType: 'application/json', responseSchema: AI_SCHEMA, temperature: 0.4}})}); }
+      catch(e){ err = 'pas de connexion'; break tours; }
+      if(!r.ok){
+        const body = await r.text().catch(() => '');
+        if(r.status === 401 || r.status === 403 || r.status === 413 || /API.?KEY/i.test(body)){ err = r.status === 413 ? 'cours trop long' : 'accès refusé'; break tours; }
+        if(r.status === 404 || r.status === 400) gone.add(m); // modèle retiré ou refusé : inutile de réessayer
+        else err = r.status === 429 ? 'quota du jour atteint' : 'Gemini saturé';
+        continue;
+      }
+      try{
+        const j = await r.json();
+        const d = JSON.parse(j.candidates[0].content.parts.map(p => p.text).join(''));
+        const A = fromAI(d); if(A.clozes.length < 3 && A.cards.length < 3) throw 0;
+        if(c.text !== text || !DB.courses.includes(c)) return; // cours modifié ou supprimé entre-temps
+        c.ai = {model: m, at: Date.now(), data: d}; save();
+        toast('L\'IA a préparé « ' + c.title + ' ».'); return;
+      }catch(e){ err = 'réponse illisible'; }
+    }
+    }
+    toast('IA indisponible (' + err + ') : questions fabriquées par les règles en attendant.');
+  }finally{ aiBusy.delete(c.id); softRender(); }
+}
+// Sortie de l'IA -> même forme que analyze(), pour réutiliser onglets, séances et statistiques.
+function fromAI(d){
+  const arr = x => Array.isArray(x) ? x : [];
+  const secs = [], sents = [], clozes = [];
+  arr(d.fiche).forEach(p => { const sec = {title: p.partie, sents: []};
+    arr(p.points).forEach(t => { if(!t) return; const o = {id: hash(t), text: t, score: 1, sec: secs.length}; sec.sents.push(o); sents.push(o); }); secs.push(sec); });
+  const cards = arr(d.cartes).filter(x => x.question && x.reponse).map(x => ({id: 'f' + hash('a' + x.question), type: 'qa', front: x.question, back: x.reponse, sentence: x.reponse}));
+  arr(d.qcm).forEach(x => { const o = arr(x.choix); if(!x.question || o.length < 2 || !(x.bonne >= 0 && x.bonne < o.length)) return;
+    clozes.push({id: 'z' + hash('q' + x.question), kind: 'aiqcm', q: x.question, opts: o, ci: x.bonne, note: x.explication, pre: x.question + ' ', ans: o[x.bonne], post: '', cut: ''}); });
+  arr(d.vraiFaux).forEach(x => { if(!x.affirmation) return;
+    clozes.push({id: 'z' + hash('v' + x.affirmation), kind: 'aivf', q: x.affirmation, truth: !!x.vrai, note: x.explication, pre: x.affirmation + ' ', ans: x.vrai ? 'Vrai' : 'Faux', post: '', cut: ''}); });
+  arr(d.trous).forEach(x => { const m = (x.phrase || '').match(/^([\s\S]*?)_{2,}([\s\S]*)$/); if(!m || !x.reponse) return;
+    clozes.push({id: 'z' + hash('t' + x.phrase), kind: 'trou', pre: m[1], ans: x.reponse, post: m[2], cut: '', sentence: m[1] + x.reponse + m[2]}); });
+  return {ai: true, sents, secs, terms: [], clozes, cards, wordPool: [], termRe: null};
+}
+
 /* ---------- Surlignage ---------- */
 function hl(text, A){
   const marks = [];
@@ -352,6 +433,9 @@ function makeQuestion(A, z, mode){
   const expl = {pre: z.pre + z.cut, ans: z.ans, post: z.post};
   const good = z.pre.trim() === '' ? cap(z.ans) : z.ans;
   const typed = () => ({id: 't' + z.id, form: 'typed', z, expl});
+  if(z.kind === 'trou') return mode === 'qcm' ? null : typed();
+  if(z.kind === 'aiqcm'){ if(mode === 'typed') return null; const o = shuffle(z.opts); return {id: 'q' + z.id, form: 'qcm', z, expl, prompt: z.q, note: z.note, options: o, ci: o.indexOf(z.opts[z.ci])}; }
+  if(z.kind === 'aivf') return mode === 'typed' ? null : {id: 'v' + z.id, form: 'vf', z, expl, statement: z.q, truth: z.truth, note: z.note};
   const qcm = () => { const d = distractors(A, z); if(d.length < 3) return null;
     const opts = shuffle([good, ...d]); return {id: 'q' + z.id, form: 'qcm', z, expl, options: opts, ci: opts.indexOf(good)}; };
   const vf = () => {
@@ -461,11 +545,11 @@ function homeView(){
     frag.push(h('button', {class: 'course', onclick: () => go('#c-' + c.id)},
       h('h3', null, c.title),
       st.weak ? h('span', {class: 'chip warn'}, st.weak + ' à revoir') : (c.example ? h('span', {class: 'chip'}, 'Exemple') : null),
-      h('div', {class: 'meta stats small muted'}, `${A.terms.length} notions · ${A.cards.filter(x => x.type === 'num').length} valeurs · ${A.clozes.length} phrases à trous`),
+      h('div', {class: 'meta stats small muted'}, aiBusy.has(c.id) ? 'L\'IA prépare ce cours…' : A.ai ? `${A.cards.length} cartes · ${A.clozes.length} questions · par l'IA` : `${A.terms.length} notions · ${A.cards.filter(x => x.type === 'num').length} valeurs · ${A.clozes.length} phrases à trous`),
       h('div', {class: 'meta progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé'))));
   });
   frag.push(backupPanel());
-  frag.push(h('p', {class: 'small muted'}, 'Revilou fabrique les questions avec des règles, sans intelligence artificielle. Elles sont parfois maladroites : en cas de doute, vérifie dans ton cours.'));
+  frag.push(h('p', {class: 'small muted'}, 'Une IA (Gemini, de Google) lit tes cours pour préparer les questions : le texte des cours lui est envoyé. Sans réseau, Revilou les fabrique avec des règles, plus maladroites. Dans tous les cas, vérifie dans ton cours en cas de doute.'));
   return frag;
 }
 function addPanel(){
@@ -489,8 +573,7 @@ function addPanel(){
 function addCourse(title, text){
   const c = {id: uid(), title: title.trim() || 'Nouveau cours', text, created: Date.now()};
   DB.courses.unshift(c); save();
-  const A = analysis(c);
-  if(A.clozes.length < 3) toast('Peu de contenu exploitable dans ce cours. Vérifie le texte dans l\'onglet Texte.');
+  aiQueue(c);
   return c;
 }
 function addPasted(){
@@ -538,26 +621,33 @@ function courseView(r){
   const head = h('div', {class: 'sec'},
     h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours'),
     h('h1', null, c.title),
-    h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé')));
+    h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé')),
+    aiLine(c));
   const nav = h('div', {class: 'tabs', role: 'tablist'}, tabs.map(([k, l]) => h('button', {class: 'tab', role: 'tab', 'aria-selected': String(r.tab === k), onclick: () => go('#c-' + c.id + '-' + k)}, l)));
   let body;
   if(S) body = S.type === 'cards' ? cardsRun(c, A) : quizRun(c, A);
   else body = ({fiche: ficheTab, cartes: cartesTab, qcm: qcmTab, trous: trousTab, erreurs: erreursTab, texte: texteTab}[r.tab] || ficheTab)(c, A);
   return [head, nav, body];
 }
+function aiLine(c){
+  if(aiBusy.has(c.id)) return h('p', {class: 'small muted', role: 'status'}, 'L\'IA prépare la fiche et les questions… (de 10 secondes à 2 minutes si Gemini est chargé)');
+  if(c.ai) return h('div', {class: 'row small muted'}, 'Fiche et questions préparées par l\'IA.', h('button', {class: 'btn ghost', onclick: () => aiQueue(c)}, 'Regénérer'));
+  return h('div', {class: 'row small muted'}, 'Questions fabriquées par des règles.', h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Générer avec l\'IA'));
+}
 
 function ficheTab(c, A){
   const out = h('div', {class: 'wrap', style: 'gap:18px'});
   if(A.sents.length < 3){ out.append(h('div', {class: 'card'}, h('p', null, 'Il n\'y a pas assez de texte à analyser. Regarde l\'onglet Texte.'))); return out; }
   const nVal = A.cards.filter(x => x.type === 'num').length;
-  out.append(h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.terms.length + ' notions'), h('span', {class: 'chip'}, nVal + ' valeurs à retenir'), h('span', {class: 'chip'}, A.sents.length + ' phrases')));
+  out.append(A.ai ? h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.secs.length + ' parties'), h('span', {class: 'chip'}, A.sents.length + ' points clés'))
+    : h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.terms.length + ' notions'), h('span', {class: 'chip'}, nVal + ' valeurs à retenir'), h('span', {class: 'chip'}, A.sents.length + ' phrases')));
   const multi = A.secs.filter(s => s.sents.length).length > 1;
   const pts = h('div', {class: 'card'}, h('h2', null, 'Points clés'));
   A.secs.forEach(sec => {
     if(!sec.sents.length) return;
     const k = Math.min(8, Math.max(2, Math.ceil(sec.sents.length * 0.3)));
     const keep = new Set(sec.sents.slice().sort((a, b) => b.score - a.score).slice(0, k).map(s => s.id));
-    const items = sec.sents.filter(s => keep.has(s.id));
+    const items = A.ai ? sec.sents : sec.sents.filter(s => keep.has(s.id));
     pts.append(h('div', {class: 'sec'}, (sec.title || multi) ? h('h3', null, sec.title || 'Introduction') : null, h('ul', null, items.map(s => h('li', null, hl(s.text, A))))));
   });
   out.append(pts);
@@ -576,26 +666,27 @@ const lenPicker = () => h('div', {class: 'field'}, h('label', {for: 'len'}, 'Nom
 function cartesTab(c, A){
   if(!A.cards.length) return h('div', {class: 'card'}, h('p', null, 'Aucune carte à fabriquer : le cours ne contient ni définition ni valeur chiffrée repérable.'));
   return h('div', {class: 'card'}, h('h2', null, 'Cartes de révision'),
-    h('p', {class: 'muted'}, `${A.cards.length} cartes : notions à définir et valeurs à retenir. Celles que tu rates reviennent plus souvent.`), lenPicker(),
+    h('p', {class: 'muted'}, `${A.cards.length} cartes : ${A.ai ? 'questions et réponses tirées du cours' : 'notions à définir et valeurs à retenir'}. Celles que tu rates reviennent plus souvent.`), lenPicker(),
     h('button', {class: 'btn primary', onclick: () => startCards(wsample(A.cards, cfg.n, cweight))}, 'Commencer'));
 }
 function qcmTab(c, A){
-  const n = A.clozes.length;
+  const only = A.ai && A.clozes.filter(z => z.kind !== 'trou'); const n = (only || A.clozes).length;
   if(n < 4) return h('div', {class: 'card'}, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet Texte.'));
-  return h('div', {class: 'card'}, h('h2', null, 'QCM et vrai ou faux'), h('p', {class: 'muted'}, `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), lenPicker(),
-    h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n); if(q.length < 3){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'));
+  return h('div', {class: 'card'}, h('h2', null, 'QCM et vrai ou faux'), h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), lenPicker(),
+    h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < 3){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'));
 }
 function trousTab(c, A){
-  if(!A.clozes.length) return h('div', {class: 'card'}, h('p', null, 'Pas de phrase à trous possible avec ce texte.'));
-  return h('div', {class: 'card'}, h('h2', null, 'Phrases à trous'), h('p', {class: 'muted'}, `Complète le mot ou la valeur manquante. ${A.clozes.length} phrases disponibles.`), lenPicker(),
-    h('button', {class: 'btn primary', onclick: () => startQuiz(buildQuiz(A, 'typed', cfg.n))}, 'Commencer'));
+  const only = A.ai && A.clozes.filter(z => z.kind === 'trou'); const n = (only || A.clozes).length;
+  if(!n) return h('div', {class: 'card'}, h('p', null, 'Pas de phrase à trous possible avec ce texte.'));
+  return h('div', {class: 'card'}, h('h2', null, 'Phrases à trous'), h('p', {class: 'muted'}, `Complète le mot ou la valeur manquante. ${n} phrases disponibles.`), lenPicker(),
+    h('button', {class: 'btn primary', onclick: () => startQuiz(buildQuiz(A, 'typed', cfg.n, only))}, 'Commencer'));
 }
 function erreursTab(c, A){
   const wz = A.clozes.filter(z => zstate(z) === 'weak'), wc = A.cards.filter(x => cstate(x) === 'weak');
   if(!wz.length && !wc.length) return h('div', {class: 'card'}, h('h2', null, 'Aucune erreur à revoir'), h('p', {class: 'muted'}, 'Les questions que tu rates apparaîtront ici. Une bonne réponse les retire de la liste.'));
   const list = h('div', {class: 'err-list'});
   wz.forEach(z => list.append(h('div', {class: 'err'}, h('span', null, z.pre + z.cut, h('mark', {class: 'q'}, z.ans), z.post))));
-  wc.filter(x => x.type === 'term').forEach(x => list.append(h('div', {class: 'err'}, h('strong', {class: 't'}, x.front), h('span', {class: 'small'}, x.sentence))));
+  wc.filter(x => x.type !== 'num').forEach(x => list.append(h('div', {class: 'err'}, h('strong', {class: 't'}, x.front), h('span', {class: 'small'}, x.back || x.sentence))));
   return h('div', {class: 'card'}, h('h2', null, 'À revoir'),
     h('div', {class: 'row'},
       wz.length ? h('button', {class: 'btn primary', onclick: () => startQuiz(buildQuiz(A, 'mix', Math.min(wz.length, 20), wz))}, 'Réviser les phrases ratées') : null,
@@ -610,7 +701,8 @@ function texteTab(c, A){
     h('div', {class: 'field'}, h('label', {for: 'ctitle'}, 'Titre'), ti),
     h('div', {class: 'field'}, h('label', {for: 'ctext'}, 'Texte'), ta),
     h('div', {class: 'row'},
-      h('button', {class: 'btn primary', onclick: () => { c.title = ti.value.trim() || c.title; c.text = ta.value; delete c.example; save(); toast('Cours enregistré.'); render(); }}, 'Enregistrer'),
+      h('button', {class: 'btn primary', onclick: () => { const changed = c.text !== ta.value; c.title = ti.value.trim() || c.title; c.text = ta.value; delete c.example;
+        if(changed){ delete c.ai; aiQueue(c); } save(); toast('Cours enregistré.'); render(); }}, 'Enregistrer'),
       confirmDel
         ? [h('button', {class: 'btn bad', onclick: () => { DB.courses = DB.courses.filter(x => x.id !== c.id); save(); confirmDel = false; go('#'); }}, 'Confirmer la suppression'), h('button', {class: 'btn ghost', onclick: () => { confirmDel = false; render(); }}, 'Annuler')]
         : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours')));
@@ -632,12 +724,12 @@ function cardsRun(c, A){
     return endCard('Séance terminée', ok, S.list.length, null, miss.length ? () => startCards(miss) : null);
   }
   const card = S.list[S.i];
-  const front = card.type === 'term' ? h('div', {class: 'big'}, card.front) : h('div', {class: 'big'}, card.z.pre, h('span', {class: 'blank'}), card.z.post);
-  const back = card.type === 'term' ? h('div', null, h('div', {class: 'qtext'}, hl(card.sentence, A))) : h('div', null, h('div', {class: 'big'}, h('mark', {class: 'q'}, card.z.ans)), h('p', {class: 'small muted'}, card.sentence));
+  const front = card.type !== 'num' ? h('div', {class: 'big'}, card.front) : h('div', {class: 'big'}, card.z.pre, h('span', {class: 'blank'}), card.z.post);
+  const back = card.type === 'qa' ? h('div', {class: 'qtext'}, card.back) : card.type === 'term' ?h('div', null, h('div', {class: 'qtext'}, hl(card.sentence, A))) : h('div', null, h('div', {class: 'big'}, h('mark', {class: 'q'}, card.z.ans)), h('p', {class: 'small muted'}, card.sentence));
   const answer = ok => { record(card.id, ok); S.res[S.i] = ok; S.i++; S.flip = false; render(); };
   return h('div', {class: 'wrap', style: 'gap:14px'}, prog(S.i, S.list.length),
     h('button', {class: 'flash' + (S.flip ? ' back' : ''), onclick: () => { S.flip = !S.flip; render(); }, 'aria-live': 'polite'},
-      h('span', {class: 'chip'}, card.type === 'term' ? 'Notion' : 'Valeur à retenir'), S.flip ? back : front,
+      h('span', {class: 'chip'}, {term: 'Notion', qa: 'Question'}[card.type] || 'Valeur à retenir'), S.flip ? back : front,
       h('span', {class: 'small muted'}, S.flip ? 'Touche pour revenir' : 'Touche pour retourner')),
     S.flip ? h('div', {class: 'row', style: 'justify-content:center'}, h('button', {class: 'btn bad', onclick: () => answer(false)}, 'À revoir'), h('button', {class: 'btn good', onclick: () => answer(true)}, 'Je savais')) : null,
     quitBtn());
@@ -656,7 +748,7 @@ function quizRun(c, A){
   const card = h('div', {class: 'card'}, prog(S.i, S.list.length));
   const full = h('span', null, q.expl.pre, h('mark', {class: 'q'}, q.expl.ans), q.expl.post);
   if(q.form === 'qcm'){
-    card.append(h('p', {class: 'small muted'}, 'Complète la phrase'), h('p', {class: 'qtext'}, q.z.pre, h('span', {class: 'blank'}), q.z.post),
+    card.append(h('p', {class: 'small muted'}, q.prompt ? 'Question' : 'Complète la phrase'), h('p', {class: 'qtext'}, q.prompt || [q.z.pre, h('span', {class: 'blank'}), q.z.post]),
       h('div', {class: 'opts'}, q.options.map((o, k) => h('button', {class: 'opt' + (done ? (k === q.ci ? ' right' : (S.ans.given === k ? ' wrong' : '')) : ''), disabled: done, 'data-k': k, onclick: () => settle(k === q.ci, k)}, h('kbd', null, k + 1), o))));
   }else if(q.form === 'vf'){
     card.append(h('p', {class: 'small muted'}, 'Vrai ou faux ?'), h('p', {class: 'qtext'}, q.statement),
@@ -670,7 +762,7 @@ function quizRun(c, A){
   }
   if(done){
     const ok = S.ans.ok;
-    card.append(h('div', {class: 'fb ' + (ok ? 'ok' : 'ko'), role: 'status'}, h('strong', null, ok ? 'Bonne réponse' : 'Pas tout à fait'), q.form === 'vf' && !q.truth ? h('span', null, 'Phrase correcte : ', full) : full),
+    card.append(h('div', {class: 'fb ' + (ok ? 'ok' : 'ko'), role: 'status'}, h('strong', null, ok ? 'Bonne réponse' : 'Pas tout à fait'), q.note ? h('span', null, q.note) : q.form === 'vf' && !q.truth ? h('span', null, 'Phrase correcte : ', full) : full),
       h('button', {class: 'btn primary', id: 'next', onclick: next}, S.i + 1 >= S.list.length ? 'Voir le résultat' : 'Question suivante'));
     setTimeout(() => { const b = document.getElementById('next'); b && b.focus(); }, 0);
   }
@@ -681,6 +773,8 @@ document.addEventListener('keydown', e => {
   const b = document.querySelector('.opt[data-k="' + (+e.key - 1) + '"]'); if(b) b.click();
 });
 
+// Re-rendu sans écraser une saisie en cours (réponse, texte du cours…).
+function softRender(){ const a = document.activeElement; if(!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName))) render(); }
 function render(){
   const r = route();
   const act = document.activeElement && document.activeElement.id;
@@ -688,6 +782,8 @@ function render(){
   if(act === 'ttl' || act === 'txt'){ const el = document.getElementById(act); el && el.focus(); }
 }
 render();
+// Cours restés sur les règles (import hors ligne, IA saturée) : nouvel essai à chaque ouverture.
+DB.courses.filter(c => !c.ai && !c.example).forEach(aiQueue);
 })();
 </script>
 
