@@ -139,7 +139,7 @@ let toastT = 0;
 function toast(msg){
   document.querySelectorAll('.toast').forEach(n => n.remove());
   const t = h('div', {class:'toast', role:'status'}, msg); document.body.append(t);
-  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200);
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), Math.max(4200, msg.length * 70)); // assez long pour lire les messages longs
 }
 function store(){ mem = DB; DB.at = Date.now(); const s = JSON.stringify(DB); let ok = true;
   try{ localStorage.setItem(KEY, s); }catch(e){ ok = false; try{ localStorage.removeItem(KEY); }catch(e2){} } // plein : on libère la place pour le code de partage, IndexedDB garde tout
@@ -879,15 +879,22 @@ function syncPanel(){
     return card;
   }
   const inp = h('input', {type: 'text', id: 'jcode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'xxxx-xxxx-xxxx-…', 'aria-label': 'Code de partage reçu'});
-  const join = async v => { try{ localStorage.setItem(SYNC, v); }catch(e){ toast('Impossible d\'enregistrer le code sur cet appareil.'); return; }
-    await syncNow(); toast(/attente/.test(syncInfo) ? syncInfo : 'Partage activé.'); render(); DB.courses.filter(aiTodo).forEach(aiQueue); };
+  const join = async (v, known) => {
+    // Rejoindre : le code doit déjà exister sur le serveur. Sinon (faute de frappe), on refuserait d'ouvrir un espace vide à part.
+    if(known){ let r; try{ r = await fetch(AI_URL + '/sync', {headers: {'x-sync': v}, cache: 'no-store'}); }catch(e){ toast('Pas de connexion à internet : réessaie quand tu en as.'); return; }
+      if(r.status === 404){ toast('Ce code ne correspond à aucun de tes appareils. Vérifie chaque caractère. Si tu viens de le créer, ouvre Revilou sur l\'autre appareil (connecté à internet), puis réessaie.'); return; }
+      if(!r.ok){ toast('Le serveur ne répond pas : réessaie dans un moment.'); return; } }
+    try{ localStorage.setItem(SYNC, v); }catch(e){ toast('Impossible d\'enregistrer le code sur cet appareil.'); return; }
+    const before = DB.courses.filter(c => !c.example).length;
+    await syncNow(); const got = DB.courses.filter(c => !c.example).length - before;
+    toast(/attente/.test(syncInfo) ? syncInfo : known ? `Partage activé : ${got} cours récupéré${got > 1 ? 's' : ''} de ton autre appareil.` : 'Partage activé. Saisis ce code sur tes autres appareils.'); render(); DB.courses.filter(aiTodo).forEach(aiQueue); };
   card.append(h('p', {class: 'small muted'}, 'Tes cours sont copiés sur le serveur de Revilou (Cloudflare) et retrouvés sur tes autres appareils grâce à un code secret. À faire une seule fois par appareil.'),
     h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => join(newCode())}, 'Premier appareil : créer un code')),
     h('div', {class: 'field'}, h('label', {for: 'jcode'}, 'Autre appareil : colle le code reçu'), inp),
     h('div', {class: 'row'}, h('button', {class: 'btn', onclick: () => {
       const v = inp.value.toLowerCase().split('').filter(ch => ALPHA.includes(ch)).join('');
       if(v.length !== 26){ toast('Ce code n\'est pas complet : il compte 26 lettres et chiffres.'); return; }
-      join(v); }}, 'Rejoindre')));
+      join(v, true); }}, 'Rejoindre')));
   return card;
 }
 
