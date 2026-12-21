@@ -804,13 +804,19 @@ function cartesTab(c, A){
     h('button', {class: 'btn primary', onclick: () => startCards(wsample(A.cards, cfg.n, cweight))}, 'Commencer'));
 }
 function qcmTab(c, A){
-  const multi = A.clozes.some(z => z.kind === 'aimulti'), f = multi ? cfg.f : 'deux';
+  const multi = A.clozes.some(z => z.kind === 'aimulti'), f = cfg.f;
   const only = A.ai && A.clozes.filter(z => z.kind !== 'trou' && (f === 'deux' || (f === 'plusieurs') === (z.kind === 'aimulti'))); const n = (only || A.clozes).length;
-  const pick = multi ? h('div', {class: 'field'}, h('label', {for: 'form'}, 'Formule'),
-    h('select', {id: 'form', onchange: e => { cfg.f = e.target.value; render(); }}, [['une', 'Une seule réponse juste (avec vrai ou faux)'], ['plusieurs', 'Plusieurs réponses justes possibles'], ['deux', 'Les deux mélangées']].map(([v, l]) => h('option', {value: v, selected: f === v}, l)))) : null;
-  const old = A.ai && !multi ? h('p', {class: 'small muted'}, 'Ce cours a été préparé avant les QCM à plusieurs réponses : touche « Regénérer » en haut du cours pour les avoir.') : null;
-  if(n < (f === 'plusieurs' ? 1 : 4)) return h('div', {class: 'card'}, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier le cours ».'));
-  return h('div', {class: 'card'}, h('h2', null, 'QCM et vrai ou faux'), h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, old, lenPicker(),
+  const pick = h('div', {class: 'field'}, h('label', {for: 'form'}, 'Formule'),
+    h('select', {id: 'form', onchange: e => { cfg.f = e.target.value; render(); }}, [['une', 'Une seule réponse juste (avec vrai ou faux)'], ['plusieurs', 'Plusieurs réponses justes possibles'], ['deux', 'Les deux mélangées']].map(([v, l]) => h('option', {value: v, selected: f === v}, l))));
+  // Cours préparé avant les QCM à plusieurs réponses (ou sans l'IA) : il faut le refaire passer par l'IA.
+  const prep = () => aiBusy.has(c.id) ? h('p', {class: 'small muted'}, aiMsg.get(c.id) || 'L\'IA prépare ce cours…')
+    : h('div', null, h('p', {class: 'small muted'}, 'Ce cours n\'a pas encore de QCM à plusieurs réponses : l\'IA doit le préparer à nouveau (une minute environ). Tes résultats sur ce cours repartiront de zéro.'),
+      h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Préparer les QCM à plusieurs réponses'));
+  const title = h('h2', null, 'QCM et vrai ou faux');
+  if(!multi && f === 'plusieurs') return h('div', {class: 'card'}, title, pick, prep());
+  if(n < 4) return h('div', {class: 'card'}, title, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier le cours ».'));
+  const old = !multi && f === 'deux' ? prep() : null;
+  return h('div', {class: 'card'}, title, h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, old, lenPicker(),
     h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < Math.min(3, n)){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'));
 }
 function trousTab(c, A){
