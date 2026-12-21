@@ -109,6 +109,8 @@ details summary{cursor:pointer;font-weight:600}
 .mat.add{border-style:dashed;color:var(--accent)}
 .matin{flex:1;min-width:150px;max-width:260px}
 .lbl{font-weight:600;font-size:.9rem}
+#printzone{display:none}
+@media print{body>*:not(#printzone){display:none!important}#printzone{display:block!important;color:#000;background:#fff;font:12pt/1.5 Georgia,serif}#printzone h1{font-size:20pt}#printzone h2{font-size:14pt;margin-top:16pt}}
 .loupe{padding:10px 12px}.loupe[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .srch{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:99px;background:var(--surface);padding:11px 16px;min-height:44px}
 .grp{margin:10px 0 -6px;color:var(--muted)}
@@ -996,6 +998,62 @@ function aiLine(c){
   return h('div', {class: 'row small muted'}, 'Questions fabriquées par des règles.', h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Générer avec l\'IA'));
 }
 
+// Contenu de la fiche en texte brut (même sélection que l'onglet Fiche), pour le partage et les documents.
+function ficheData(c, A){
+  const multi = A.secs.filter(x => x.sents.length).length > 1, parts = [];
+  A.secs.forEach(sec => { if(!sec.sents.length) return;
+    const k = Math.min(8, Math.max(2, Math.ceil(sec.sents.length * 0.3)));
+    const keep = new Set(sec.sents.slice().sort((a, b) => b.score - a.score).slice(0, k).map(x => x.id));
+    const items = (A.ai ? sec.sents : sec.sents.filter(x => keep.has(x.id))).map(x => x.text);
+    parts.push({title: sec.title || (multi ? 'Introduction' : ''), items}); });
+  const gloss = A.terms.slice().sort((a, b) => a.display.localeCompare(b.display, 'fr')).map(t => [t.display, t.sent.text]);
+  const vals = A.cards.filter(x => x.type === 'num').map(v => [String(v.z.ans), v.sentence]);
+  return {title: c.title, mat: c.mat || '', parts, gloss, vals};
+}
+function ficheText(d){
+  const L = [d.title.toUpperCase()]; if(d.mat) L.push(d.mat);
+  d.parts.forEach(p => { L.push(''); if(p.title) L.push(p.title); p.items.forEach(t => L.push('• ' + t)); });
+  if(d.gloss.length){ L.push('', 'GLOSSAIRE'); d.gloss.forEach(([a, b]) => L.push('• ' + a + ' : ' + b)); }
+  if(d.vals.length){ L.push('', 'VALEURS À RETENIR'); d.vals.forEach(([a, b]) => L.push('• ' + a + ' : ' + b)); }
+  L.push('', 'Fiche créée avec Revilou'); return L.join('\n');
+}
+const escH = t => String(t).replace(/[&<>"]/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[m]));
+function ficheHtml(d){
+  const ul = a => '<ul>' + a.map(t => '<li>' + escH(t) + '</li>').join('') + '</ul>';
+  return '<h1>' + escH(d.title) + '</h1>' + (d.mat ? '<p><em>' + escH(d.mat) + '</em></p>' : '')
+    + d.parts.map(p => (p.title ? '<h2>' + escH(p.title) + '</h2>' : '') + ul(p.items)).join('')
+    + (d.gloss.length ? '<h2>Glossaire</h2>' + ul(d.gloss.map(([a, b]) => a + ' : ' + b)) : '')
+    + (d.vals.length ? '<h2>Valeurs à retenir</h2>' + ul(d.vals.map(([a, b]) => a + ' : ' + b)) : '')
+    + '<p style="color:#777;font-size:9pt">Fiche créée avec Revilou</p>';
+}
+async function saveFile(blob, name){
+  const f = typeof File === 'function' ? new File([blob], name, {type: blob.type}) : null;
+  if(navigator.standalone && f && navigator.canShare && navigator.canShare({files: [f]})){ try{ await navigator.share({files: [f]}); }catch(e){} return; }
+  const a = h('a', {href: URL.createObjectURL(blob), download: name}); document.body.append(a); a.click(); a.remove(); toast('Enregistré : ' + name);
+}
+function sharePanel(c, A){
+  const d = ficheData(c, A), text = ficheText(d), fname = (c.title.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 60) || 'Fiche') + ' - Revilou';
+  const long = enc => encodeURIComponent(text).length > 6000 && (copyText(), toast('Fiche trop longue pour ce lien : copiée, colle-la dans le message.'), true);
+  const copyText = () => { try{ navigator.clipboard.writeText(text); }catch(e){} };
+  const open = url => { location.href = url; };
+  const native = async () => {
+    if(navigator.share){ try{ await navigator.share({title: c.title, text}); }catch(e){} return; }
+    copyText(); toast('Fiche copiée.'); };
+  const via = url => () => { if(long()) return native(); open(url); };
+  return h('div', {class: 'card'}, h('h2', null, 'Partager la fiche'),
+    h('p', {class: 'small muted'}, 'Envoie la fiche à un ami, ou garde-la dans un document.'),
+    h('div', {class: 'row'},
+      navigator.share ? h('button', {class: 'btn primary', onclick: native}, 'Partager…') : null,
+      h('button', {class: 'btn', onclick: via('https://wa.me/?text=' + encodeURIComponent(text))}, 'WhatsApp'),
+      h('button', {class: 'btn', onclick: via('sms:?&body=' + encodeURIComponent(text))}, 'SMS'),
+      h('button', {class: 'btn', onclick: via('mailto:?subject=' + encodeURIComponent(c.title) + '&body=' + encodeURIComponent(text))}, 'Mail')),
+    h('div', {class: 'row'},
+      h('button', {class: 'btn', onclick: () => { const z = h('div', {id: 'printzone'}); z.innerHTML = ficheHtml(d); document.body.append(z);
+        const done = () => { z.remove(); window.removeEventListener('afterprint', done); }; window.addEventListener('afterprint', done); setTimeout(() => window.print(), 50); }}, 'PDF / Imprimer'),
+      h('button', {class: 'btn', onclick: () => saveFile(new Blob(['<html><head><meta charset="utf-8"><title>' + escH(c.title) + '</title></head><body>' + ficheHtml(d) + '</body></html>'], {type: 'application/msword'}), fname + '.doc')}, 'Word (.doc)'),
+      h('button', {class: 'btn', onclick: () => saveFile(new Blob([text], {type: 'text/plain'}), fname + '.txt')}, 'Texte (.txt)'),
+      h('button', {class: 'btn', onclick: () => { copyText(); toast('Fiche copiée.'); }}, 'Copier')));
+}
 function ficheTab(c, A){
   const out = h('div', {class: 'wrap', style: 'gap:18px'});
   if(A.sents.length < 3){ out.append(h('div', {class: 'card'}, h('p', null, 'Il n\'y a pas assez de texte à analyser. Regarde l\'onglet « Modifier ».'))); return out; }
@@ -1018,6 +1076,7 @@ function ficheTab(c, A){
   }
   const vals = A.cards.filter(x => x.type === 'num');
   if(vals.length) out.append(h('div', {class: 'card'}, h('h2', null, 'Valeurs à retenir'), h('div', {class: 'vals'}, vals.map(v => h('div', {class: 'val'}, h('b', null, v.z.ans), h('span', {class: 'small'}, hl(v.sentence, A)))))));
+  out.append(sharePanel(c, A));
   return out;
 }
 
