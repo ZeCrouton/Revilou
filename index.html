@@ -101,6 +101,16 @@ strong.t{color:var(--accent);font-weight:700}
 .err-list{display:flex;flex-direction:column;gap:10px}
 .err{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:2px}
 details summary{cursor:pointer;font-weight:600}
+.days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:96px}
+.day{background:var(--accent);border-radius:6px 6px 2px 2px}
+.day.off{background:var(--soft)}
+.days-l{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;text-align:center;text-transform:uppercase}
+.bar.stack{display:flex} .bar.stack i{border-radius:0}
+.k-ok,.bar i.k-ok{background:var(--good)} .k-fade,.bar i.k-fade{background:var(--accent)} .k-weak,.bar i.k-weak{background:var(--bad)} .k-new{background:var(--soft);outline:1px solid var(--line)}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 8px;vertical-align:baseline}
+.key:first-child{margin-left:0}
+.pc{background:none;border:0;border-top:1px solid var(--line);text-align:left;color:inherit;cursor:pointer;width:100%;font:inherit}
+.pc:hover strong{color:var(--accent)}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style>
 
@@ -134,7 +144,12 @@ function mergeData(o){ // fusionne o dans DB ; renvoie true si o n'a pas tout ce
   const oc = new Map((o.courses || []).filter(c => c && c.id).map(c => [c.id, c])), os = o.stats || {}, od = o.deleted || {};
   const stale = DB.courses.some(c => !c.example && !(oc.has(c.id) && stamp(oc.get(c.id)) >= stamp(c)))
     || Object.entries(DB.stats).some(([k, v]) => !(os[k] && (os[k].t || 0) >= (v.t || 0)))
-    || Object.entries(DB.deleted).some(([id, t]) => !(od[id] >= t));
+    || Object.entries(DB.deleted).some(([id, t]) => !(od[id] >= t))
+    || Object.entries(DB.days || {}).some(([d, m]) => Object.entries(m).some(([k, v]) => !(((o.days || {})[d] || {})[k] && o.days[d][k][0] >= v[0])));
+  // Journal des jours : chaque appareil a sa ligne ; on garde la plus complète (le compte ne fait que grandir).
+  DB.days = DB.days || {};
+  Object.entries(o.days || {}).forEach(([d, m]) => { const mine = DB.days[d] = DB.days[d] || {};
+    Object.entries(m || {}).forEach(([k, v]) => { if(Array.isArray(v) && !(mine[k] && mine[k][0] >= v[0])) mine[k] = v; }); });
   Object.entries(od).forEach(([id, t]) => { if(!(DB.deleted[id] >= t)) DB.deleted[id] = t; });
   oc.forEach(c => { if(!c.text || c.example) return;
     const i = DB.courses.findIndex(x => x.id === c.id);
@@ -143,7 +158,7 @@ function mergeData(o){ // fusionne o dans DB ; renvoie true si o n'a pas tout ce
   Object.entries(os).forEach(([k, v]) => { const m = DB.stats[k]; if(!m || (v.t || 0) > (m.t || 0)) DB.stats[k] = v; });
   return stale;
 }
-const sharePayload = () => JSON.stringify({v: 1, courses: DB.courses.filter(c => !c.example), stats: DB.stats, deleted: DB.deleted || {}});
+const sharePayload = () => JSON.stringify({v: 1, courses: DB.courses.filter(c => !c.example), stats: DB.stats, deleted: DB.deleted || {}, days: DB.days || {}});
 
 /* ---------- Partage automatique entre appareils (via le relais, avec un code secret) ---------- */
 const SYNC = 'revilou-sync'; // hors de DB : le code ne part pas dans la sauvegarde
@@ -504,7 +519,11 @@ function hl(text, A){
 }
 
 /* ---------- Statistiques de révision ---------- */
-function record(id, ok){ const s = ST()[id] || {r: 0, w: 0, t: 0, ok: null}; if(ok) s.r++; else s.w++; s.ok = ok; s.t = Date.now(); ST()[id] = s; save(); }
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function record(id, ok){ const s = ST()[id] || {r: 0, w: 0, t: 0, ok: null}; if(ok) s.r++; else s.w++; s.ok = ok; s.t = Date.now(); ST()[id] = s;
+  const m = (DB.days = DB.days || {})[dayKey(s.t)] = DB.days[dayKey(s.t)] || {}, v = m[DEV] = m[DEV] || [0, 0]; v[0]++; if(ok) v[1]++; // [réponses, justes] du jour sur cet appareil
+  save(); }
+const dayTotal = d => Object.values((DB.days || {})[d] || {}).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
 function zstate(z){ let last = null; for(const p of ['q', 'v', 't', 'm']){ const s = ST()[p + z.id]; if(s && (!last || s.t > last.t)) last = s; } return last ? (last.ok ? 'ok' : 'weak') : 'new'; }
 function cstate(c){ const s = ST()[c.id]; return s ? (s.ok ? 'ok' : 'weak') : 'new'; }
 function recent(id){ const s = ST()[id]; return s && Date.now() - s.t < 2 * 864e5; }
@@ -524,6 +543,26 @@ function courseStats(A){
   A.clozes.forEach(z => { const s = zstate(z); if(s === 'ok') ok++; else if(s === 'weak') weak++; });
   A.cards.forEach(c => { const s = cstate(c); if(s === 'ok') ok++; else if(s === 'weak') weak++; });
   return {total, ok, weak, pct: total ? Math.round(ok / total * 100) : 0};
+}
+
+/* ---------- Progression : état de chaque cours et priorités ---------- */
+const FADE = 10 * 864e5; // une notion juste il y a plus de 10 jours commence à s'oublier : on la dit « à rafraîchir »
+const daysAgo = t => Math.floor((Date.now() - t) / 864e5);
+const rel = t => { const d = Math.round((new Date(dayKey(Date.now())) - new Date(dayKey(t))) / 864e5); return d <= 0 ? 'aujourd\'hui' : d === 1 ? 'hier' : `il y a ${d} jours`; };
+function courseInfo(c){
+  const A = analysis(c), now = Date.now(), items = [];
+  A.clozes.forEach(z => { const ss = ['q', 'v', 't', 'm'].map(p => ST()[p + z.id]).filter(Boolean);
+    items.push({z, s: zstate(z), t: Math.max(0, ...ss.map(s => s.t)), w: ss.reduce((a, s) => a + s.w, 0)}); });
+  A.cards.forEach(x => { const s = ST()[x.id]; items.push({card: x, s: cstate(x), t: s ? s.t : 0, w: s ? s.w : 0}); });
+  const n = k => items.filter(i => i.s === k).length;
+  const fading = items.filter(i => i.s === 'ok' && now - i.t > FADE).length, ok = n('ok') - fading, weak = n('weak'), fresh = n('new');
+  const last = Math.max(0, ...items.map(i => i.t)), since = last ? daysAgo(last) : null;
+  // Priorité : d'abord les erreurs, puis ce qui s'oublie, puis un cours délaissé, enfin ce qui n'a jamais été vu.
+  const score = weak * 3 + fading * 1.5 + (last ? Math.min(since, 21) : 0) + fresh * 0.3;
+  const why = weak ? `${weak} question${weak > 1 ? 's' : ''} ratée${weak > 1 ? 's' : ''} à revoir` : fading ? `${fading} notion${fading > 1 ? 's' : ''} à rafraîchir (vues il y a plus de 10 jours)`
+    : since >= 4 ? `pas révisé depuis ${since} jours` : fresh ? `${fresh} questions jamais vues` : '';
+  return {c, A, items, total: items.length, ok, fading, weak, fresh, last, since, score, why,
+    pct: items.length ? Math.round((ok + fading) / items.length * 100) : 0};
 }
 
 /* ---------- Fabrication des questions ---------- */
@@ -631,7 +670,7 @@ function seed(){
 seed();
 
 /* ---------- Navigation ---------- */
-const route = () => { const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
+const route = () => { if(location.hash === '#progres') return {view: 'progress'}; const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
 let S = null;            // séance en cours (cartes ou quiz)
 let cfg = {n: 10, f: 'deux'};
 let draft = {title: '', text: '', open: false};
@@ -643,7 +682,61 @@ function go(hash){ if(location.hash === hash || (!location.hash && hash === '#')
 /* ---------- Vues ---------- */
 const logo = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 40 40'); s.setAttribute('aria-hidden', 'true');
   s.innerHTML = '<rect width="40" height="40" rx="10" fill="var(--accent)"/><path d="M5 22h8l3-8 5 15 4-11 2 4h8" fill="none" stroke="var(--on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
-function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', onclick: () => go('#'), 'aria-label': 'Revilou, accueil'}, logo(), 'Revilou')); }
+function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', onclick: () => go('#'), 'aria-label': 'Revilou, accueil'}, logo(), 'Revilou'),
+  route().view === 'progress' ? null : h('button', {class: 'btn', onclick: () => go('#progres')}, 'Ma progression')); }
+
+function progressView(){
+  const infos = DB.courses.map(courseInfo).filter(i => i.total && (!i.c.example || i.last));
+  const sum = days => days.map(d => dayTotal(dayKey(Date.now() - d * 864e5))).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
+  const wk = sum([0, 1, 2, 3, 4, 5, 6]), prev = sum([7, 8, 9, 10, 11, 12, 13]), rate = v => Math.round(v[1] / v[0] * 100);
+  const out = [h('div', {class: 'sec'}, h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours'), h('h1', null, 'Ta progression'),
+    h('p', {class: 'muted'}, wk[0] ? `Ces 7 derniers jours : ${wk[0]} réponses, ${rate(wk)} % de justes` + (prev[0] >= 10 ? ` (${rate(prev)} % la semaine d'avant).` : '.') : 'Rien de révisé ces 7 derniers jours. Une petite séance de 5 questions suffit pour reprendre.'))];
+  if(!infos.length){ out.push(h('div', {class: 'card'}, h('p', null, 'Ajoute un cours et fais une première séance : ta progression s\'affichera ici.'))); return out; }
+
+  // 1. Par quoi commencer
+  const todo = infos.filter(i => !i.c.example && i.why).sort((a, b) => b.score - a.score).slice(0, 3);
+  out.push(h('div', {class: 'card'}, h('h2', null, 'Par quoi commencer'),
+    todo.length ? [h('p', {class: 'small muted'}, 'Les cours où une séance rapporte le plus maintenant : d\'abord tes erreurs, puis ce que tu risques d\'oublier.'),
+      h('div', {class: 'err-list'}, todo.map(i => h('div', {class: 'err'}, h('strong', null, i.c.title), h('span', {class: 'small muted'}, i.why),
+        h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => go('#c-' + i.c.id + (i.weak ? '-erreurs' : i.fresh > i.fading ? '-qcm' : '-cartes'))},
+          i.weak ? 'Revoir mes erreurs' : i.fresh > i.fading ? 'Faire un QCM' : 'Revoir les cartes')))))]
+      : h('p', null, 'Tout est à jour : pas d\'erreur en attente, rien à rafraîchir. Bravo.')));
+
+  // 2. Régularité sur 14 jours
+  const days = [...Array(14)].map((_, k) => { const t = Date.now() - (13 - k) * 864e5; return {t, v: dayTotal(dayKey(t))}; });
+  const top = Math.max(10, ...days.map(d => d.v[0])), active = days.filter(d => d.v[0]).length;
+  out.push(h('div', {class: 'card'}, h('h2', null, 'Tes 14 derniers jours'),
+    h('div', {class: 'days', role: 'img', 'aria-label': `Révisé ${active} jours sur 14`}, days.map(d => h('div', {class: 'day' + (d.v[0] ? '' : ' off'), style: `height:${Math.max(6, d.v[0] / top * 100)}%`,
+      title: new Date(d.t).toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}) + ` : ${d.v[0]} réponse${d.v[0] > 1 ? 's' : ''}` + (d.v[0] ? `, ${rate(d.v)} % justes` : '')}))),
+    h('div', {class: 'days-l small muted'}, days.map(d => h('span', null, new Date(d.t).toLocaleDateString('fr-FR', {weekday: 'narrow'})))),
+    h('p', {class: 'small muted'}, `Révisé ${active} jour${active > 1 ? 's' : ''} sur 14. Un peu chaque jour retient mieux qu'une longue séance la veille du partiel : la mémoire se consolide entre les séances.`)));
+
+  // 3. Par cours
+  out.push(h('div', {class: 'card'}, h('h2', null, 'Par cours'),
+    h('p', {class: 'small muted'}, h('span', {class: 'key k-ok'}), 'maîtrisé ', h('span', {class: 'key k-fade'}), 'à rafraîchir ', h('span', {class: 'key k-weak'}), 'raté ', h('span', {class: 'key k-new'}), 'jamais vu'),
+    h('div', {class: 'err-list'}, infos.map(i => h('button', {class: 'err pc', onclick: () => go('#c-' + i.c.id)},
+      h('span', {class: 'row', style: 'justify-content:space-between'}, h('strong', null, i.c.title), h('span', {class: 'small muted'}, i.pct + ' % su')),
+      h('div', {class: 'bar stack', role: 'img', 'aria-label': `${i.ok} maîtrisées, ${i.fading} à rafraîchir, ${i.weak} ratées, ${i.fresh} jamais vues sur ${i.total}`},
+        [['k-ok', i.ok], ['k-fade', i.fading], ['k-weak', i.weak]].map(([k, v]) => v ? h('i', {class: k, style: `width:${v / i.total * 100}%`}) : null)),
+      h('span', {class: 'small muted'}, (i.last ? 'Dernière révision ' + rel(i.last) : 'Jamais révisé') + ` · ${i.total - i.fresh} questions vues sur ${i.total}`))))));
+
+  // 4. Ce qui résiste
+  const hard = infos.filter(i => !i.c.example).flatMap(i => i.items.filter(x => x.s === 'weak' && x.w >= 2).map(x => ({...x, title: i.c.title}))).sort((a, b) => b.w - a.w || b.t - a.t).slice(0, 8);
+  if(hard.length) out.push(h('div', {class: 'card'}, h('h2', null, 'Ce qui résiste'),
+    h('p', {class: 'small muted'}, 'Ratées au moins deux fois et pas encore réussies. Relis-les maintenant : les voir une fois avec la réponse aide déjà.'),
+    h('div', {class: 'err-list'}, hard.map(x => h('div', {class: 'err'},
+      x.z ? h('span', null, x.z.pre + x.z.cut, h('mark', {class: 'q'}, x.z.ans), x.z.post) : [h('strong', {class: 't'}, x.card.front), h('span', {class: 'small'}, x.card.back || x.card.sentence)],
+      h('span', {class: 'small muted'}, `${x.title} · ratée ${x.w} fois`))))));
+
+  out.push(h('details', {class: 'card'}, h('summary', null, 'Comment c\'est calculé'),
+    h('ul', {class: 'small muted'},
+      h('li', null, 'Maîtrisé : ta dernière réponse était juste, il y a moins de 10 jours.'),
+      h('li', null, 'À rafraîchir : juste, mais il y a plus de 10 jours. Sans rappel, on oublie vite : ces questions reviennent plus souvent dans les séances.'),
+      h('li', null, 'Raté : ta dernière réponse était fausse. Une bonne réponse le fait passer en maîtrisé.'),
+      h('li', null, '« Su » compte le maîtrisé et l\'à rafraîchir. Si tu regénères un cours, ses questions changent et repartent de zéro.'),
+      h('li', null, syncCode() ? 'Les chiffres regroupent tous tes appareils.' : 'Les chiffres ne concernent que cet appareil (active le partage pour regrouper tes appareils).'))));
+  return out;
+}
 
 function homeView(){
   const frag = [];
@@ -935,7 +1028,7 @@ function softRender(){ const a = document.activeElement; if(!(a && /^(INPUT|TEXT
 function render(){
   const r = route();
   const act = document.activeElement && document.activeElement.id;
-  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : courseView(r)));
+  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : courseView(r)));
   if(act === 'ttl' || act === 'txt'){ const el = document.getElementById(act); el && el.focus(); }
 }
 render();
