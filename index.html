@@ -813,19 +813,57 @@ async function importFiles(files){
   busy = ''; draft.open = false;
   if(last && files.length === 1) go('#c-' + last.id); else render();
 }
+// Remet ce qu'une sauvegarde contient et qui manque aujourd'hui, sans rien effacer de ce qui a été fait depuis.
+const missingIn = o => (o.courses || []).filter(c => c && c.id && c.text && !c.example && !DB.courses.some(x => x.id === c.id));
+function restoreFrom(o){
+  const miss = missingIn(o); mergeData(o);
+  miss.forEach(c => { delete DB.deleted[c.id]; DB.courses.unshift({...c, u: Date.now()}); }); // u récent : la remise gagne sur l'ancienne suppression, sur tous les appareils
+  save(); return miss.length;
+}
+const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'});
+let bk = {open: false, days: null, pick: null, busy: false}; // état du panneau Sauvegardes
 function backupPanel(){
-  const ta = h('textarea', {id: 'bk', 'aria-label': 'Sauvegarde', placeholder: 'Colle ici une sauvegarde pour la restaurer'});
-  const d = h('details', {class: 'card'}, h('summary', null, 'Sauvegarde à la main'),
-    h('p', {class: 'small muted'}, 'Pour garder une copie de tes cours : copie la sauvegarde, garde-la de côté, et colle-la ici pour la restaurer.'),
-    ta,
+  const code = syncCode();
+  const card = h('details', {class: 'card', open: bk.open, ontoggle: e => bk.open = e.target.open}, h('summary', null, 'Sauvegardes'));
+  const get = async path => { const r = await fetch(AI_URL + path, {headers: {'x-sync': code}, cache: 'no-store'}); if(!r.ok) throw new Error(r.status); return r.json(); };
+  if(code){
+    card.append(h('p', null, 'Revilou sauvegarde tes cours et tes progrès tout seul, chaque jour, et garde ces sauvegardes 30 jours. Tu n\'as rien à faire.'),
+      h('p', {class: 'small muted'}, 'Un cours supprimé par erreur ? Choisis un jour d\'avant la suppression : Revilou remet les cours qui manquent. Rien de ce que tu as fait depuis n\'est effacé.'));
+    if(!bk.days) card.append(h('div', {class: 'row'}, h('button', {class: 'btn', disabled: bk.busy, onclick: async () => {
+      bk.busy = true; render();
+      try{ bk.days = await get('/sync/backups'); }catch(e){ toast('Impossible de joindre les sauvegardes. Vérifie ta connexion à internet.'); }
+      bk.busy = false; render(); }}, bk.busy ? 'Chargement…' : 'Voir les sauvegardes')));
+    else if(!bk.days.length) card.append(h('p', {class: 'small'}, 'La première sauvegarde sera faite aujourd\'hui, au prochain partage.'));
+    else if(bk.pick){
+      const p = bk.pick;
+      card.append(h('div', {class: 'fb ' + (p.miss.length ? 'ko' : 'ok')}, h('strong', null, 'Sauvegarde du ' + dayLabel(p.day)),
+        p.miss.length ? [h('span', null, p.miss.length > 1 ? `${p.miss.length} cours de ce jour-là ne sont plus là :` : 'Ce cours de ce jour-là n\'est plus là :'), h('ul', {class: 'small'}, p.miss.map(c => h('li', null, c.title)))]
+          : h('span', null, 'Rien ne manque : tous les cours de ce jour-là sont toujours là.')),
+        h('div', {class: 'row'},
+          p.miss.length ? h('button', {class: 'btn primary', onclick: () => { const n = restoreFrom(p.o); bk.pick = null; toast(n > 1 ? `${n} cours remis.` : 'Cours remis.'); render(); }}, p.miss.length > 1 ? `Remettre ces ${p.miss.length} cours` : 'Remettre ce cours') : null,
+          h('button', {class: 'btn ghost', onclick: () => { bk.pick = null; render(); }}, 'Choisir un autre jour')));
+    }else card.append(h('p', {class: 'small'}, 'Choisis un jour :'), h('div', {class: 'row'}, bk.days.map(day => h('button', {class: 'btn', disabled: bk.busy, onclick: async () => {
+      bk.busy = true; render();
+      try{ const o = await get('/sync/backup?day=' + day); bk.pick = {day, o, miss: missingIn(o)}; }catch(e){ toast('Impossible d\'ouvrir cette sauvegarde. Vérifie ta connexion à internet.'); }
+      bk.busy = false; render(); }}, dayLabel(day)))));
+  }else card.append(h('p', null, 'Active « Retrouver tes cours sur tes autres appareils » juste au-dessus : Revilou sauvegardera alors tes cours tout seul, chaque jour.'));
+
+  // En plus : une copie dans un fichier, pour qui veut la garder soi-même.
+  const file = h('input', {type: 'file', accept: '.json,application/json', style: 'display:none', onchange: async e => {
+    const f = e.target.files[0]; if(!f) return;
+    try{ const o = JSON.parse(await f.text()); if(!Array.isArray(o.courses)) throw 0; const n = restoreFrom(o); toast(n ? `Copie ouverte : ${n} cours remis.` : 'Copie ouverte : rien ne manquait, tes progrès sont à jour.'); render(); }
+    catch(err){ toast('Ce fichier n\'est pas une copie de Revilou.'); } }});
+  card.append(h('h3', null, 'Copie dans un fichier'),
+    h('p', {class: 'small muted'}, 'Si tu veux en plus garder une copie toi-même (sur ton ordinateur, ou dans Fichiers sur iPhone).'),
     h('div', {class: 'row'},
-      h('button', {class: 'btn', onclick: async () => { ta.value = sharePayload(); ta.select();
-        try{ await navigator.clipboard.writeText(ta.value); toast('Sauvegarde copiée.'); }catch(e){ toast('Sélectionnée : copie-la à la main.'); } }}, 'Copier la sauvegarde'),
-      h('button', {class: 'btn', onclick: () => {
-        try{ const o = JSON.parse(ta.value); if(!Array.isArray(o.courses)) throw 0;
-          mergeData(o); save(); toast('Sauvegarde restaurée.'); render();
-        }catch(e){ toast('Cette sauvegarde n\'est pas valide.'); } }}, 'Restaurer')));
-  return d;
+      h('button', {class: 'btn', onclick: async () => {
+        const name = `Revilou-copie-${dayKey(Date.now())}.json`, blob = new Blob([sharePayload()], {type: 'application/json'});
+        const f = typeof File === 'function' ? new File([blob], name, {type: 'application/json'}) : null;
+        // iPhone (app installée) : le partage propose « Enregistrer dans Fichiers » ; ailleurs, simple téléchargement.
+        if(navigator.standalone && f && navigator.canShare && navigator.canShare({files: [f]})){ try{ await navigator.share({files: [f]}); }catch(e){} return; }
+        const a = h('a', {href: URL.createObjectURL(blob), download: name}); document.body.append(a); a.click(); a.remove(); toast('Copie téléchargée : ' + name); }}, 'Télécharger une copie'),
+      h('button', {class: 'btn', onclick: () => file.click()}, 'Ouvrir une copie'), file));
+  return card;
 }
 function syncPanel(){
   const code = syncCode();
