@@ -2,5 +2,10 @@ name = "revilou-ia"
 main = "src/index.js"
 compatibility_date = "2024-09-01"
 
+# Partage des cours entre appareils. Créé avec : wrangler kv namespace create SYNC
+[[kv_namespaces]]
+binding = "SYNC"
+id = "0430e69f8d234d38a8f98c4b8333a699"
+
 # La clé Gemini est un SECRET (jamais dans le site ni dans ce fichier) :
 #   wrangler secret put GEMINI_KEY

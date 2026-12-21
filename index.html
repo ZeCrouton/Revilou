@@ -119,7 +119,56 @@ function toast(msg){
   const t = h('div', {class:'toast', role:'status'}, msg); document.body.append(t);
   clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200);
 }
-function save(){ mem = DB; try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast('Stockage plein ou bloqué : tes données ne seront pas gardées à la fermeture.'); } }
+function store(){ mem = DB; try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast('Stockage plein ou bloqué : tes données ne seront pas gardées à la fermeture.'); } }
+function save(){ store(); syncSoon(); }
+
+/* ---------- Fusion de deux copies des données (sauvegarde restaurée ou partage entre appareils) ---------- */
+// Un cours porte u = date de sa dernière modification ; une suppression laisse DB.deleted[id] = date.
+// Le cours d'exemple n'est jamais partagé : chaque appareil a le sien.
+const stamp = c => c.u || c.created || 0;
+function mergeData(o){ // fusionne o dans DB ; renvoie true si o n'a pas tout ce que DB a (il faut donc le renvoyer)
+  DB.deleted = DB.deleted || {};
+  const oc = new Map((o.courses || []).filter(c => c && c.id).map(c => [c.id, c])), os = o.stats || {}, od = o.deleted || {};
+  const stale = DB.courses.some(c => !c.example && !(oc.has(c.id) && stamp(oc.get(c.id)) >= stamp(c)))
+    || Object.entries(DB.stats).some(([k, v]) => !(os[k] && (os[k].t || 0) >= (v.t || 0)))
+    || Object.entries(DB.deleted).some(([id, t]) => !(od[id] >= t));
+  Object.entries(od).forEach(([id, t]) => { if(!(DB.deleted[id] >= t)) DB.deleted[id] = t; });
+  oc.forEach(c => { if(!c.text || c.example) return;
+    const i = DB.courses.findIndex(x => x.id === c.id);
+    if(i < 0) DB.courses.push(c); else if(stamp(c) > stamp(DB.courses[i])) DB.courses[i] = c; });
+  DB.courses = DB.courses.filter(c => !(DB.deleted[c.id] >= stamp(c))).sort((a, b) => !!a.example - !!b.example || b.created - a.created);
+  Object.entries(os).forEach(([k, v]) => { const m = DB.stats[k]; if(!m || (v.t || 0) > (m.t || 0)) DB.stats[k] = v; });
+  return stale;
+}
+const sharePayload = () => JSON.stringify({v: 1, courses: DB.courses.filter(c => !c.example), stats: DB.stats, deleted: DB.deleted || {}});
+
+/* ---------- Partage automatique entre appareils (via le relais, avec un code secret) ---------- */
+const SYNC = 'revilou-sync'; // hors de DB : le code ne part pas dans la sauvegarde
+const DEV = (() => { try{ let d = localStorage.getItem('revilou-dev'); if(!d){ d = Math.random().toString(36).slice(2, 10); localStorage.setItem('revilou-dev', d); } return d; }catch(e){ return 'x'; } })();
+// Un cours venu d'un autre appareil il y a moins de 5 min y est sans doute en cours de génération : on attend son résultat.
+const aiTodo = c => !c.ai && !c.example && (c.by === DEV || Date.now() - stamp(c) > 5 * 60e3);
+const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789'; // sans 0/o, 1/l/i : lisible et facile à recopier
+const syncCode = () => { try{ return localStorage.getItem(SYNC) || ''; }catch(e){ return ''; } };
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(26))].map(b => ALPHA[b % ALPHA.length]).join(''); // ~128 bits
+const fmtCode = c => c.match(/.{1,4}/g).join('-');
+let syncT = 0, syncBusy = false, syncInfo = '';
+function syncSoon(ms = 20000){ if(!syncCode()) return; clearTimeout(syncT); syncT = setTimeout(syncNow, ms); }
+async function syncNow(){
+  const code = syncCode(); if(!code) return;
+  if(syncBusy || S){ syncSoon(); return; } // jamais pendant une séance : les questions changeraient sous ses yeux
+  syncBusy = true; clearTimeout(syncT);
+  try{
+    const r = await fetch(AI_URL + '/sync', {headers: {'x-sync': code}, cache: 'no-store'});
+    if(!r.ok && r.status !== 404) throw new Error('serveur ' + r.status);
+    const before = sharePayload();
+    const stale = r.status === 404 ? true : mergeData(await r.json());
+    if(sharePayload() !== before){ store(); softRender(); }
+    if(stale){ const w = await fetch(AI_URL + '/sync', {method: 'PUT', headers: {'x-sync': code, 'Content-Type': 'application/json'}, body: sharePayload()}); if(!w.ok) throw new Error('serveur ' + w.status); }
+    syncInfo = 'Dernier partage : ' + new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+  }catch(e){ syncInfo = 'Partage en attente (pas de réseau ?). Nouvel essai bientôt.'; syncSoon(60000); }
+  finally{ syncBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if(syncCode()) syncNow(); }); // retour sur l'app : on récupère ; départ : on envoie
 const ST = () => DB.stats;
 
 /* ---------- Petits outils ---------- */
@@ -384,7 +433,7 @@ async function aiRun(c){
   const keep = (d, model) => {
     const A = fromAI(d); if(A.clozes.length < 3 && A.cards.length < 3) return false;
     if(c.text !== text || !DB.courses.includes(c)) return true;
-    c.ai = {model, at: Date.now(), data: d}; save();
+    c.ai = {model, at: Date.now(), data: d}; c.u = Date.now(); save(); syncNow(); // partagé tout de suite : les autres appareils n'ont pas à regénérer
     toast('L\'IA a préparé « ' + c.title + ' ».'); return true;
   };
   try{
@@ -589,7 +638,7 @@ function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', 
 
 function homeView(){
   const frag = [];
-  frag.push(h('div', {class: 'sec'}, h('h1', null, 'Tes cours'), h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates. Tout reste sur cet appareil.')));
+  frag.push(h('div', {class: 'sec'}, h('h1', null, 'Tes cours'), h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates. ' + (syncCode() ? 'Tes cours se partagent entre tes appareils.' : 'Tout reste sur cet appareil.'))));
   frag.push(addPanel());
   if(!DB.courses.length) frag.push(h('div', {class: 'card'}, h('p', null, 'Aucun cours pour l\'instant. Importe un PDF ou colle du texte ci-dessus.')));
   DB.courses.forEach(c => {
@@ -600,6 +649,7 @@ function homeView(){
       h('div', {class: 'meta stats small muted'}, aiBusy.has(c.id) ? 'L\'IA prépare ce cours…' : A.ai ? `${A.cards.length} cartes · ${A.clozes.length} questions · par l'IA` : `${A.terms.length} notions · ${A.cards.filter(x => x.type === 'num').length} valeurs · ${A.clozes.length} phrases à trous`),
       h('div', {class: 'meta progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé'))));
   });
+  frag.push(syncPanel());
   frag.push(backupPanel());
   frag.push(h('p', {class: 'small muted'}, 'Une IA (Gemini, de Google) lit tes cours pour préparer les questions : le texte des cours lui est envoyé. Sans réseau, Revilou les fabrique avec des règles, plus maladroites. Dans tous les cas, vérifie dans ton cours en cas de doute.'));
   return frag;
@@ -623,7 +673,7 @@ function addPanel(){
   return box;
 }
 function addCourse(title, text){
-  const c = {id: uid(), title: title.trim() || 'Nouveau cours', text, created: Date.now()};
+  const c = {id: uid(), title: title.trim() || 'Nouveau cours', text, created: Date.now(), u: Date.now(), by: DEV};
   DB.courses.unshift(c); save();
   aiQueue(c);
   return c;
@@ -650,19 +700,42 @@ async function importFiles(files){
 }
 function backupPanel(){
   const ta = h('textarea', {id: 'bk', 'aria-label': 'Sauvegarde', placeholder: 'Colle ici une sauvegarde pour la restaurer'});
-  const d = h('details', {class: 'card'}, h('summary', null, 'Sauvegarde et autre appareil'),
-    h('p', {class: 'small muted'}, 'Pour passer ses cours du téléphone au PC : copie la sauvegarde ici, colle-la sur l\'autre appareil, puis restaure.'),
+  const d = h('details', {class: 'card'}, h('summary', null, 'Sauvegarde à la main'),
+    h('p', {class: 'small muted'}, 'Pour garder une copie de tes cours : copie la sauvegarde, garde-la de côté, et colle-la ici pour la restaurer.'),
     ta,
     h('div', {class: 'row'},
-      h('button', {class: 'btn', onclick: async () => { ta.value = JSON.stringify({v: 1, courses: DB.courses, stats: DB.stats}); ta.select();
+      h('button', {class: 'btn', onclick: async () => { ta.value = sharePayload(); ta.select();
         try{ await navigator.clipboard.writeText(ta.value); toast('Sauvegarde copiée.'); }catch(e){ toast('Sélectionnée : copie-la à la main.'); } }}, 'Copier la sauvegarde'),
       h('button', {class: 'btn', onclick: () => {
         try{ const o = JSON.parse(ta.value); if(!Array.isArray(o.courses)) throw 0;
-          o.courses.forEach(c => { if(c && c.id && c.text && !DB.courses.some(x => x.id === c.id)) DB.courses.push(c); });
-          Object.entries(o.stats || {}).forEach(([k, v]) => { const m = DB.stats[k]; if(!m || (v.t || 0) > m.t) DB.stats[k] = v; });
-          save(); toast('Sauvegarde restaurée.'); render();
+          mergeData(o); save(); toast('Sauvegarde restaurée.'); render();
         }catch(e){ toast('Cette sauvegarde n\'est pas valide.'); } }}, 'Restaurer')));
   return d;
+}
+function syncPanel(){
+  const code = syncCode();
+  const card = h('details', {class: 'card', open: !!code && /attente/.test(syncInfo)}, h('summary', null, code ? 'Partage entre tes appareils : activé' : 'Retrouver tes cours sur tes autres appareils'));
+  if(code){
+    const box = h('input', {type: 'text', id: 'scode', readonly: true, value: fmtCode(code), 'aria-label': 'Code de partage'});
+    card.append(h('p', {class: 'small muted'}, 'Tes cours, leurs questions et tes progrès se copient tout seuls sur tes appareils qui ont ce code. ' + syncInfo),
+      h('p', {class: 'small'}, 'Code à saisir sur tes autres appareils (garde-le pour toi : il donne accès à tes cours) :'), box,
+      h('div', {class: 'row'},
+        h('button', {class: 'btn', onclick: async () => { box.select(); try{ await navigator.clipboard.writeText(fmtCode(code)); toast('Code copié.'); }catch(e){ toast('Sélectionné : copie-le à la main.'); } }}, 'Copier le code'),
+        h('button', {class: 'btn', onclick: async () => { await syncNow(); toast(syncInfo); render(); }}, 'Partager maintenant'),
+        h('button', {class: 'btn ghost', onclick: () => { try{ localStorage.removeItem(SYNC); }catch(e){} syncInfo = ''; toast('Partage arrêté sur cet appareil. Tes cours restent ici.'); render(); }}, 'Arrêter sur cet appareil')));
+    return card;
+  }
+  const inp = h('input', {type: 'text', id: 'jcode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'xxxx-xxxx-xxxx-…', 'aria-label': 'Code de partage reçu'});
+  const join = async v => { try{ localStorage.setItem(SYNC, v); }catch(e){ toast('Impossible d\'enregistrer le code sur cet appareil.'); return; }
+    await syncNow(); toast(/attente/.test(syncInfo) ? syncInfo : 'Partage activé.'); render(); DB.courses.filter(aiTodo).forEach(aiQueue); };
+  card.append(h('p', {class: 'small muted'}, 'Tes cours sont copiés sur le serveur de Revilou (Cloudflare) et retrouvés sur tes autres appareils grâce à un code secret. À faire une seule fois par appareil.'),
+    h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => join(newCode())}, 'Premier appareil : créer un code')),
+    h('div', {class: 'field'}, h('label', {for: 'jcode'}, 'Autre appareil : colle le code reçu'), inp),
+    h('div', {class: 'row'}, h('button', {class: 'btn', onclick: () => {
+      const v = inp.value.toLowerCase().split('').filter(ch => ALPHA.includes(ch)).join('');
+      if(v.length !== 26){ toast('Ce code n\'est pas complet : il compte 26 lettres et chiffres.'); return; }
+      join(v); }}, 'Rejoindre')));
+  return card;
 }
 
 function courseView(r){
@@ -753,10 +826,10 @@ function texteTab(c, A){
     h('div', {class: 'field'}, h('label', {for: 'ctitle'}, 'Titre'), ti),
     h('div', {class: 'field'}, h('label', {for: 'ctext'}, 'Texte'), ta),
     h('div', {class: 'row'},
-      h('button', {class: 'btn primary', onclick: () => { const changed = c.text !== ta.value; c.title = ti.value.trim() || c.title; c.text = ta.value; delete c.example;
-        if(changed){ delete c.ai; aiQueue(c); } save(); toast('Cours enregistré.'); render(); }}, 'Enregistrer'),
+      h('button', {class: 'btn primary', onclick: () => { const changed = c.text !== ta.value; c.title = ti.value.trim() || c.title; c.text = ta.value; delete c.example; c.u = Date.now();
+        if(changed){ delete c.ai; c.by = DEV; aiQueue(c); } save(); toast('Cours enregistré.'); render(); }}, 'Enregistrer'),
       confirmDel
-        ? [h('button', {class: 'btn bad', onclick: () => { DB.courses = DB.courses.filter(x => x.id !== c.id); save(); confirmDel = false; go('#'); }}, 'Confirmer la suppression'), h('button', {class: 'btn ghost', onclick: () => { confirmDel = false; render(); }}, 'Annuler')]
+        ? [h('button', {class: 'btn bad', onclick: () => { DB.courses = DB.courses.filter(x => x.id !== c.id); (DB.deleted = DB.deleted || {})[c.id] = Date.now(); save(); confirmDel = false; go('#'); }}, 'Confirmer la suppression'), h('button', {class: 'btn ghost', onclick: () => { confirmDel = false; render(); }}, 'Annuler')]
         : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours')));
 }
 
@@ -835,7 +908,8 @@ function render(){
 }
 render();
 // Cours restés sur les règles (import hors ligne, IA saturée) : nouvel essai à chaque ouverture.
-DB.courses.filter(c => !c.ai && !c.example).forEach(aiQueue);
+// D'abord récupérer les cours des autres appareils (déjà préparés par l'IA ?), puis relancer l'IA sur ceux qui restent.
+syncNow().finally(() => DB.courses.filter(aiTodo).forEach(aiQueue));
 })();
 </script>
 

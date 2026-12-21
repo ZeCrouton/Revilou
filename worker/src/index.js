@@ -9,8 +9,9 @@ export default {
   async fetch(req, env){
     const origin = req.headers.get('Origin') || '';
     if(!ALLOWED.includes(origin)) return new Response('Origine refusée', {status: 403});
-    const cors = {'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Vary': 'Origin'};
+    const cors = {'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, PUT, POST', 'Access-Control-Allow-Headers': 'Content-Type, x-sync', 'Vary': 'Origin'};
     if(req.method === 'OPTIONS') return new Response(null, {headers: cors});
+    if(new URL(req.url).pathname === '/sync') return sync(req, env, cors);
     if(req.method !== 'POST') return new Response('POST seulement', {status: 405, headers: cors});
     const q = new URL(req.url).searchParams, model = q.get('model') || '', groq = q.get('provider') === 'groq';
     if(!(groq ? /^[\w.-]+\/?[\w.-]+$/ : /^gemini-[\w.-]+$/).test(model)) return new Response('Modèle invalide', {status: 400, headers: cors});
@@ -25,3 +26,23 @@ export default {
     return new Response(r.body, {status: r.status, headers: out});
   },
 };
+
+// Partage entre appareils : un JSON par code secret (128 bits, généré par le site), dans KV.
+// Le code passe en en-tête, jamais dans l'URL (pas de trace dans les journaux).
+async function sync(req, env, cors){
+  const code = req.headers.get('x-sync') || '';
+  if(!/^[a-z2-9]{26}$/.test(code)) return new Response('Code invalide', {status: 400, headers: cors});
+  const key = 's:' + code, json = {...cors, 'Content-Type': 'application/json'};
+  if(req.method === 'GET'){
+    const v = await env.SYNC.get(key);
+    return v ? new Response(v, {headers: json}) : new Response('{}', {status: 404, headers: json});
+  }
+  if(req.method === 'PUT'){
+    const body = await req.text();
+    if(body.length > 20_000_000) return new Response('Trop de données', {status: 413, headers: cors}); // KV accepte 25 Mo par valeur
+    try{ JSON.parse(body); }catch(e){ return new Response('JSON invalide', {status: 400, headers: cors}); }
+    await env.SYNC.put(key, body);
+    return new Response(null, {status: 204, headers: cors});
+  }
+  return new Response('GET ou PUT seulement', {status: 405, headers: cors});
+}
