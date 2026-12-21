@@ -108,6 +108,8 @@ details summary{cursor:pointer;font-weight:600}
 .mat.add{border-style:dashed;color:var(--accent)}
 .matin{flex:1;min-width:150px;max-width:260px}
 .lbl{font-weight:600;font-size:.9rem}
+.loupe{padding:10px 12px}.loupe[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.srch{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:99px;background:var(--surface);padding:11px 16px;min-height:44px}
 .grp{margin:10px 0 -6px;color:var(--muted)}
 .days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:96px}
 .day{background:var(--accent);border-radius:6px 6px 2px 2px}
@@ -785,6 +787,7 @@ let footOpen = false; // panneau « Partage et sauvegardes » ouvert ou non
 // Matières : un simple nom sur le cours (c.mat). La liste vient des cours eux-mêmes, rien à gérer à part :
 // une matière qui n'a plus de cours disparaît d'elle-même.
 const mats = () => [...new Set(DB.courses.filter(c => !c.example && c.mat).map(c => c.mat))].sort((a, b) => a.localeCompare(b, 'fr'));
+let srch = {open: false, q: ''}; // loupe de l'accueil
 let matNew = null, matOpen = false; // saisie d'une nouvelle matière ; sélecteur ouvert sur la page du cours
 function matPicker(cur, pick){
   const box = h('div', {class: 'row', role: 'group', 'aria-label': 'Matière'});
@@ -799,17 +802,27 @@ function matPicker(cur, pick){
     h('button', {class: 'btn primary', onclick: ok}, 'OK'));
   return box;
 }
+function loupeIcon(){ const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '20'); s.setAttribute('height', '20'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'; return s; }
 function homeView(){
   const frag = [], today = todayCard(), mine = DB.courses.some(c => !c.example);
   if(today) frag.push(h('h1', null, 'Aujourd\'hui'), today);
   frag.push(h('div', {class: 'sec'}, h('div', {class: 'row', style: 'justify-content:space-between'}, h(today ? 'h2' : 'h1', null, 'Tes cours'),
-      mine && !draft.open ? h('button', {class: 'btn', onclick: () => { draft.open = true; render(); }}, '+ Ajouter un cours') : null),
+      h('div', {class: 'row'},
+        mine ? h('button', {class: 'btn loupe', 'aria-label': 'Rechercher un cours ou une matière', 'aria-pressed': String(srch.open), onclick: () => { srch.open = !srch.open; if(!srch.open) srch.q = ''; render(); if(srch.open) setTimeout(() => { const i = document.getElementById('srch'); i && i.focus(); }); }}, loupeIcon()) : null,
+        mine && !draft.open ? h('button', {class: 'btn', onclick: () => { draft.open = true; render(); }}, '+ Ajouter un cours') : null)),
     mine ? null : h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates.')));
+  if(mine && srch.open) frag.push(h('input', {type: 'search', id: 'srch', class: 'srch', placeholder: 'Un cours ou une matière…', 'aria-label': 'Rechercher un cours ou une matière', autocomplete: 'off', value: srch.q,
+    oninput: e => { srch.q = e.target.value; render(); }, onkeydown: e => { if(e.key === 'Escape'){ srch.open = false; srch.q = ''; render(); } }}));
   if(!mine || draft.open) frag.push(addPanel());
+  const terms = mine && srch.open ? norm(srch.q).split(' ').filter(Boolean) : [];
+  const hit = c => !terms.length || terms.every(t => norm(c.title + ' ' + (c.mat || '')).includes(t));
   // Rangés par matière dès qu'il en existe une ; le reste (et l'exemple) à la fin.
   const ms = mats(), rest = DB.courses.filter(c => c.example || !c.mat);
   const groups = ms.length ? [...ms.map(m => [m, DB.courses.filter(c => !c.example && c.mat === m)]), ['Sans matière', rest]] : [[null, DB.courses]];
-  groups.forEach(([m, list]) => { if(m && list.length) frag.push(h('h3', {class: 'grp'}, m)); list.forEach(courseBtn); });
+  let shown = 0;
+  groups.forEach(([m, all]) => { const list = all.filter(hit); shown += list.length; if(m && list.length) frag.push(h('h3', {class: 'grp'}, m)); list.forEach(courseBtn); });
+  if(terms.length && !shown) frag.push(h('p', {class: 'muted'}, 'Aucun cours ni matière ne correspond.'));
   function courseBtn(c){
     const A = analysis(c), st = courseStats(A), busyAI = aiBusy.has(c.id);
     frag.push(h('button', {class: 'course', onclick: () => go('#c-' + c.id)},
@@ -1153,7 +1166,7 @@ function render(){
   const r = route();
   const act = document.activeElement && document.activeElement.id;
   $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : courseView(r)));
-  if(act === 'ttl' || act === 'txt'){ const el = document.getElementById(act); el && el.focus(); }
+  if(act === 'ttl' || act === 'txt' || act === 'srch'){ const el = document.getElementById(act); if(el){ el.focus(); if(act === 'srch'){ const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(e){} } } }
 }
 store(); // remet les deux copies à l'identique (l'une a pu être effacée)
 render();
