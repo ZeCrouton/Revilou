@@ -13,7 +13,7 @@
 :root{
   --bg:#E4EDE3; --surface:#F7FAF6; --ink:#1F3D2F; --muted:#4E6A5B; --line:#C3D6C4;
   --accent:#5B3F96; --on-accent:#FFFFFF; --soft:#D3E2D2;
-  --good:#1F6B3F; --good-soft:#BFDDBE; --bad:#A63A32; --bad-soft:#F6DAD6; --mark:#F3E3A0;
+  --good:#1F6B3F; --good-soft:#BFDDBE; --bad:#A63A32; --bad-soft:#F6DAD6; --mark:#F3E3A0; --warn:#6B4E00; --warn-soft:#F3E3A0;
   --font-body:'Nunito Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --font-display:Lora,Georgia,'Times New Roman',serif;
   --r:26px; --shadow:0 8px 24px rgba(31,61,47,.08);
@@ -21,11 +21,11 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#13211A; --surface:#1B2D23; --ink:#E4EFE5; --muted:#9DB8A7; --line:#2E4A3A;
   --accent:#B9A0F0; --on-accent:#1B0F3A; --soft:#27402F;
-  --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --shadow:none; color-scheme:dark}}
+  --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --warn:#F2DC8C; --warn-soft:#4A4116; --shadow:none; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#13211A; --surface:#1B2D23; --ink:#E4EFE5; --muted:#9DB8A7; --line:#2E4A3A;
   --accent:#B9A0F0; --on-accent:#1B0F3A; --soft:#27402F;
-  --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --shadow:none; color-scheme:dark}
+  --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --warn:#F2DC8C; --warn-soft:#4A4116; --shadow:none; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 56px}
@@ -49,9 +49,9 @@ button,input,textarea,select{font:inherit;color:inherit}
 .btn.ghost{background:none;border-color:transparent;color:var(--accent);padding-inline:8px}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .chip{display:inline-block;font-size:.78rem;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--accent)}
-.chip.warn{background:var(--bad-soft);color:var(--bad)}
-.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
-.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap;min-height:44px}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line)} /* sur deux lignes si besoin : aucun onglet caché hors de l'écran */
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap;min-height:44px}
 .tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
 .field{display:flex;flex-direction:column;gap:6px}
 label{font-weight:600;font-size:.9rem}
@@ -81,7 +81,7 @@ strong.t{color:var(--accent);font-weight:700}
 .qtext{font-family:var(--font-display);font-weight:600;font-size:1.3rem;line-height:1.5}
 .blank{display:inline-block;min-width:5em;border-bottom:2px solid var(--accent);margin:0 .2em;height:1.1em;vertical-align:text-bottom}
 .opts{display:flex;flex-direction:column;gap:8px}
-.opt{text-align:left;background:var(--surface);border:2px solid transparent;border-radius:99px;padding:12px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:52px}
+.opt{text-align:left;background:var(--bg);border:2px solid var(--line);border-radius:99px;padding:12px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:52px}
 .opt:hover:not([disabled]){border-color:var(--accent)}
 .opt kbd{font:inherit;font-size:.78rem;font-weight:700;color:var(--ink);border:2px solid var(--accent);border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .opt.right{background:var(--good-soft);border-color:var(--ink);font-weight:700}
@@ -101,6 +101,8 @@ strong.t{color:var(--accent);font-weight:700}
 .err-list{display:flex;flex-direction:column;gap:10px}
 .err{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:2px}
 details summary{cursor:pointer;font-weight:600}
+.sub{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:12px}
+.foot>summary{color:var(--muted);font-weight:600}
 .days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:96px}
 .day{background:var(--accent);border-radius:6px 6px 2px 2px}
 .day.off{background:var(--soft)}
@@ -689,7 +691,8 @@ let cfg = {n: 10, f: 'deux'};
 let draft = {title: '', text: '', open: false};
 let busy = '';
 let confirmDel = false;
-window.addEventListener('hashchange', () => { S = null; confirmDel = false; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { S = null; confirmDel = false; render(); window.scrollTo(0, 0);
+  if(pendingStart){ const f = pendingStart; pendingStart = null; f(); } });
 function go(hash){ if(location.hash === hash || (!location.hash && hash === '#')){ S = null; render(); } else location.hash = hash; }
 
 /* ---------- Vues ---------- */
@@ -751,22 +754,47 @@ function progressView(){
   return out;
 }
 
+// Séance rapide lancée depuis l'accueil : 5 questions, d'abord les erreurs du cours le plus urgent.
+let pendingStart = null; // exécutée juste après l'arrivée sur la page du cours
+function quickStart(i){
+  const A = i.A, weak = A.clozes.filter(z => zstate(z) === 'weak'), base = A.ai ? A.clozes.filter(z => z.kind !== 'trou') : A.clozes;
+  const pool = weak.length >= 3 ? weak : base, list = buildQuiz(A, 'qcm', 5, pool);
+  const run = list.length >= 3 ? () => startQuiz(list) : () => startCards(wsample(A.cards, 5, cweight));
+  pendingStart = run; go('#c-' + i.c.id);
+}
+function todayCard(){
+  const infos = DB.courses.filter(c => !c.example).map(courseInfo).filter(i => i.total);
+  if(!infos.length) return null;
+  const top = infos.filter(i => i.why).sort((a, b) => b.score - a.score)[0], done = dayTotal(dayKey(Date.now()))[0];
+  const note = done ? h('p', {class: 'small muted'}, `Déjà ${done} réponse${done > 1 ? 's' : ''} aujourd'hui.`) : null;
+  if(!top) return h('div', {class: 'card'}, h('p', null, 'Rien d\'urgent : pas d\'erreur en attente, rien à rafraîchir. Reviens demain, ta mémoire travaille entre les séances.'), note);
+  return h('div', {class: 'card'},
+    h('p', null, h('strong', null, top.c.title), ' : ', top.why + '.'),
+    h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => quickStart(top)}, 'Réviser 5 questions'),
+      h('button', {class: 'btn ghost', onclick: () => go('#progres')}, 'Voir tout')), note);
+}
+let footOpen = false; // panneau « Partage et sauvegardes » ouvert ou non
 function homeView(){
-  const frag = [];
-  frag.push(h('div', {class: 'sec'}, h('h1', null, 'Tes cours'), h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates. ' + (syncCode() ? 'Tes cours se partagent entre tes appareils.' : 'Tout reste sur cet appareil.'))));
-  frag.push(addPanel());
-  if(!DB.courses.length) frag.push(h('div', {class: 'card'}, h('p', null, 'Aucun cours pour l\'instant. Importe un PDF ou colle du texte ci-dessus.')));
+  const frag = [], today = todayCard(), mine = DB.courses.some(c => !c.example);
+  if(today) frag.push(h('h1', null, 'Aujourd\'hui'), today);
+  frag.push(h('div', {class: 'sec'}, h('div', {class: 'row', style: 'justify-content:space-between'}, h(today ? 'h2' : 'h1', null, 'Tes cours'),
+      mine && !draft.open ? h('button', {class: 'btn', onclick: () => { draft.open = true; render(); }}, '+ Ajouter un cours') : null),
+    mine ? null : h('p', {class: 'muted'}, 'Ajoute un cours en PDF ou en texte. Revilou en tire des fiches, des cartes et des questions, et retient ce que tu rates.')));
+  if(!mine || draft.open) frag.push(addPanel());
   DB.courses.forEach(c => {
-    const A = analysis(c), st = courseStats(A);
+    const A = analysis(c), st = courseStats(A), busyAI = aiBusy.has(c.id);
     frag.push(h('button', {class: 'course', onclick: () => go('#c-' + c.id)},
       h('h3', null, c.title),
       st.weak ? h('span', {class: 'chip warn'}, st.weak + ' à revoir') : (c.example ? h('span', {class: 'chip'}, 'Exemple') : null),
-      h('div', {class: 'meta stats small muted'}, aiBusy.has(c.id) ? 'L\'IA prépare ce cours…' : A.ai ? `${A.cards.length} cartes · ${A.clozes.length} questions · par l'IA` : `${A.terms.length} notions · ${A.cards.filter(x => x.type === 'num').length} valeurs · ${A.clozes.length} phrases à trous`),
+      busyAI || !A.ai ? h('div', {class: 'meta small muted'}, busyAI ? 'L\'IA prépare ce cours…' : 'Questions simples, préparées sans l\'IA') : null,
       h('div', {class: 'meta progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${st.pct}%`})), h('span', {class: 'small muted'}, st.pct + ' % maîtrisé'))));
   });
-  frag.push(syncPanel());
-  frag.push(backupPanel());
-  frag.push(h('p', {class: 'small muted'}, 'Une IA (Gemini, de Google) lit tes cours pour préparer les questions : le texte des cours lui est envoyé. Sans réseau, Revilou les fabrique avec des règles, plus maladroites. Dans tous les cas, vérifie dans ton cours en cas de doute.'));
+  // Partage, sauvegardes et mention de l'IA : utiles, mais pas tous les jours. Une ligne qui dit l'essentiel, le détail derrière.
+  const code = syncCode(), wait = /attente/.test(syncInfo), sp = syncPanel(), bp = backupPanel(); sp.className = bp.className = 'sub';
+  frag.push(h('details', {class: 'card foot', open: footOpen || (code && wait), ontoggle: e => footOpen = e.target.open},
+    h('summary', null, code ? (wait ? 'Partage en attente de réseau' : 'Partagé avec tes appareils · sauvegardé chaque jour') : 'Partage entre appareils et sauvegardes'),
+    sp, bp,
+    h('p', {class: 'small muted sub'}, 'Une IA (Gemini, de Google) lit tes cours pour préparer les questions : le texte des cours lui est envoyé. Sans réseau, Revilou les fabrique avec des règles, plus maladroites. Dans tous les cas, vérifie dans ton cours en cas de doute.')));
   return frag;
 }
 function addPanel(){
@@ -902,7 +930,7 @@ function courseView(r){
   const c = DB.courses.find(x => x.id === r.id);
   if(!c) return [h('div', {class: 'card'}, h('p', null, 'Ce cours est introuvable.'), h('button', {class: 'btn', onclick: () => go('#')}, 'Retour à mes cours'))];
   const A = analysis(c), st = courseStats(A);
-  const tabs = [['fiche', 'Fiche'], ['cartes', 'Cartes'], ['qcm', 'QCM'], ['trous', 'À trous'], ['erreurs', 'Erreurs' + (st.weak ? ` (${st.weak})` : '')], ['texte', 'Modifier le cours']];
+  const tabs = [['fiche', 'Fiche'], ['cartes', 'Cartes'], ['qcm', 'QCM'], ['trous', 'À trous'], ['erreurs', 'Erreurs' + (st.weak ? ` (${st.weak})` : '')], ['texte', 'Modifier']];
   const head = h('div', {class: 'sec'},
     h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours'),
     h('h1', null, c.title),
@@ -922,7 +950,7 @@ function aiLine(c){
 
 function ficheTab(c, A){
   const out = h('div', {class: 'wrap', style: 'gap:18px'});
-  if(A.sents.length < 3){ out.append(h('div', {class: 'card'}, h('p', null, 'Il n\'y a pas assez de texte à analyser. Regarde l\'onglet « Modifier le cours ».'))); return out; }
+  if(A.sents.length < 3){ out.append(h('div', {class: 'card'}, h('p', null, 'Il n\'y a pas assez de texte à analyser. Regarde l\'onglet « Modifier ».'))); return out; }
   const nVal = A.cards.filter(x => x.type === 'num').length;
   out.append(A.ai ? h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.secs.length + ' parties'), h('span', {class: 'chip'}, A.sents.length + ' points clés'))
     : h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.terms.length + ' notions'), h('span', {class: 'chip'}, nVal + ' valeurs à retenir'), h('span', {class: 'chip'}, A.sents.length + ' phrases')));
@@ -965,7 +993,7 @@ function qcmTab(c, A){
       h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Préparer les QCM à plusieurs réponses'));
   const title = h('h2', null, 'QCM et vrai ou faux');
   if(!multi && f === 'plusieurs') return h('div', {class: 'card'}, title, pick, prep());
-  if(n < 4) return h('div', {class: 'card'}, title, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier le cours ».'));
+  if(n < 4) return h('div', {class: 'card'}, title, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier ».'));
   const old = !multi && f === 'deux' ? prep() : null;
   return h('div', {class: 'card'}, title, h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, old, lenPicker(),
     h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < Math.min(3, n)){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'));
@@ -978,7 +1006,8 @@ function trousTab(c, A){
 }
 function erreursTab(c, A){
   const wz = A.clozes.filter(z => zstate(z) === 'weak'), wc = A.cards.filter(x => cstate(x) === 'weak');
-  if(!wz.length && !wc.length) return h('div', {class: 'card'}, h('h2', null, 'Aucune erreur à revoir'), h('p', {class: 'muted'}, 'Les questions que tu rates apparaîtront ici. Une bonne réponse les retire de la liste.'));
+  if(!wz.length && !wc.length) return h('div', {class: 'card'}, h('h2', null, 'Rien à revoir ici'),
+    h('p', {class: 'muted'}, A.clozes.some(z => zstate(z) !== 'new') ? 'Tu n\'as plus d\'erreur en attente sur ce cours. Reviens demain : ta mémoire consolide entre les séances, et ce que tu as appris reviendra au bon moment.' : 'Les questions que tu rates apparaîtront ici. Une bonne réponse les retire de la liste.'));
   const list = h('div', {class: 'err-list'});
   wz.forEach(z => list.append(h('div', {class: 'err'}, h('span', null, z.pre + z.cut, h('mark', {class: 'q'}, z.ans), z.post))));
   wc.filter(x => x.type !== 'num').forEach(x => list.append(h('div', {class: 'err'}, h('strong', {class: 't'}, x.front), h('span', {class: 'small'}, x.back || x.sentence))));
@@ -1009,19 +1038,22 @@ function texteTab(c, A){
 }
 
 /* ---------- Séances ---------- */
-function startCards(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'cards', list, i: 0, flip: false, res: []}; render(); }
-function startQuiz(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'quiz', list, i: 0, ans: null, res: []}; render(); }
+// was : l'état de chaque élément au début, pour dire à la fin ce qui vient de passer en « maîtrisé ».
+function startCards(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'cards', list, i: 0, flip: false, res: [], was: list.map(cstate)}; render(); }
+function startQuiz(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'quiz', list, i: 0, ans: null, res: [], was: list.map(q => zstate(q.z))}; render(); }
+const gained = st => S.list.filter((x, k) => S.was && S.was[k] !== 'ok' && st(x) === 'ok').length;
 const prog = (i, n) => h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(i / n * 100)}%`})), h('span', {class: 'small muted'}, `${Math.min(i + 1, n)} / ${n}`));
 function quitBtn(){ return h('button', {class: 'btn ghost', onclick: () => { S = null; render(); }}, 'Quitter la séance'); }
-function endCard(title, ok, total, again, retry){
+function endCard(title, ok, total, won, retry){
   return h('div', {class: 'card', style: 'align-items:center;text-align:center'}, h('h2', null, title), h('div', {class: 'score'}, `${ok} / ${total}`),
+    won ? h('p', null, h('strong', null, won > 1 ? `${won} notions passent en « maîtrisé ».` : 'Une notion passe en « maîtrisé ».')) : null,
     h('p', {class: 'muted'}, ok === total ? 'Sans faute.' : ok >= total * 0.7 ? 'Bien joué. Les erreurs reviendront plus souvent.' : 'Continue : les erreurs reviendront plus souvent.'),
     h('div', {class: 'row'}, retry ? h('button', {class: 'btn primary', onclick: retry}, 'Refaire les erreurs') : null, h('button', {class: 'btn', onclick: () => { S = null; render(); }}, 'Terminer')));
 }
 function cardsRun(c, A){
   if(S.i >= S.list.length){
     const miss = S.list.filter((_, k) => S.res[k] === false); const ok = S.res.filter(Boolean).length;
-    return endCard('Séance terminée', ok, S.list.length, null, miss.length ? () => startCards(miss) : null);
+    return endCard('Séance terminée', ok, S.list.length, gained(cstate), miss.length ? () => startCards(miss) : null);
   }
   const card = S.list[S.i];
   const front = card.type !== 'num' ? h('div', {class: 'big'}, card.front) : h('div', {class: 'big'}, card.z.pre, h('span', {class: 'blank'}), card.z.post);
@@ -1037,7 +1069,7 @@ function cardsRun(c, A){
 function quizRun(c, A){
   if(S.i >= S.list.length){
     const ok = S.res.filter(Boolean).length; const miss = S.list.filter((_, k) => S.res[k] === false);
-    const card = endCard('Séance terminée', ok, S.list.length, null, miss.length ? () => startQuiz(shuffle(miss.map(q => makeQuestion(A, q.z, q.form === 'typed' ? 'typed' : 'qcm') || q))) : null);
+    const card = endCard('Séance terminée', ok, S.list.length, gained(q => zstate(q.z)), miss.length ? () => startQuiz(shuffle(miss.map(q => makeQuestion(A, q.z, q.form === 'typed' ? 'typed' : 'qcm') || q))) : null);
     if(miss.length) card.append(h('div', {class: 'err-list', style: 'text-align:left;width:100%'}, h('h3', null, 'À retenir'), miss.map(q => h('div', {class: 'err'}, h('span', null, q.z.pre + q.z.cut, h('mark', {class: 'q'}, q.z.ans), q.z.post)))));
     return card;
   }
