@@ -342,11 +342,51 @@ const AI_SCHEMA = {type: 'OBJECT', properties: {
   vraiFaux: sA({type: 'OBJECT', properties: {affirmation: sS, vrai: {type: 'BOOLEAN'}, explication: sS}, required: ['affirmation', 'vrai', 'explication']}),
   trous: sA({type: 'OBJECT', properties: {phrase: sS, reponse: sS}, required: ['phrase', 'reponse']}),
 }, required: ['fiche', 'cartes', 'qcm', 'vraiFaux', 'trous']};
-const aiBusy = new Set(); let aiQ = Promise.resolve();
+// Secours Groq (offre gratuite : 8 000 tokens par minute) : le cours part en morceaux, un par minute.
+const GROQ_MODEL = 'openai/gpt-oss-120b', GROQ_CHUNK = 12000;
+const GROQ_SHAPE = 'Réponds uniquement en JSON, exactement sous cette forme : {"fiche":[{"partie":"","points":[""]}],"cartes":[{"question":"","reponse":""}],"qcm":[{"question":"","choix":["","","",""],"bonne":0,"explication":""}],"vraiFaux":[{"affirmation":"","vrai":true,"explication":""}],"trous":[{"phrase":"... ___ ...","reponse":""}]}. "bonne" est l\'indice (0 à 3) de la bonne réponse dans "choix".\n';
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+function chunks(t){
+  const out = []; let cur = '';
+  for(const p of t.split(/\n(?=\n)/)){ // coupe entre deux paragraphes
+    if(cur && cur.length + p.length > GROQ_CHUNK){ out.push(cur); cur = ''; }
+    cur += p;
+    while(cur.length > GROQ_CHUNK){ out.push(cur.slice(0, GROQ_CHUNK)); cur = cur.slice(GROQ_CHUNK); }
+  }
+  if(cur.trim()) out.push(cur);
+  return out;
+}
+async function groqRun(c, text){
+  const parts = chunks(text), d = {fiche: [], cartes: [], qcm: [], vraiFaux: [], trous: []};
+  const big = Math.max(2, Math.round(15 / parts.length)), small = Math.max(2, Math.round(10 / parts.length));
+  const prompt = AI_PROMPT.replace(/Vise environ[^\n]*/, `Ceci n'est qu'une partie du cours : vise environ ${big} cartes, ${big} QCM, ${small} vrai/faux, ${small} trous.\n` + GROQ_SHAPE);
+  for(let i = 0; i < parts.length; i++){
+    if(i) await sleep(60000);
+    aiMsg.set(c.id, `Gemini est saturé : l'IA de secours prépare la partie ${i + 1} sur ${parts.length} (environ une minute par partie)…`); softRender();
+    let ok = false;
+    for(let essai = 0; essai < 2 && !ok; essai++){
+      const r = await fetch(`${AI_URL}/?provider=groq&model=${encodeURIComponent(GROQ_MODEL)}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({model: GROQ_MODEL, messages: [{role: 'user', content: prompt + parts[i]}], response_format: {type: 'json_object'}, temperature: 0.4, max_completion_tokens: 3000, reasoning_effort: 'low'})});
+      if(r.status === 429 && !essai){ await sleep((+r.headers.get('retry-after') || 60) * 1000); continue; }
+      if(!r.ok) break;
+      try{ const p = JSON.parse((await r.json()).choices[0].message.content); for(const k in d) if(Array.isArray(p[k])) d[k].push(...p[k]); ok = true; }catch(e){ break; }
+    }
+    if(!ok) break; // on garde les parties déjà faites
+  }
+  return d;
+}
+const aiBusy = new Set(), aiMsg = new Map(); let aiQ = Promise.resolve();
 // Un cours à la fois, pour ne pas épuiser le quota par minute.
 function aiQueue(c){ if(aiBusy.has(c.id)) return; aiBusy.add(c.id); softRender(); aiQ = aiQ.then(() => aiRun(c)); }
 async function aiRun(c){
-  const text = c.text; let err = 'aucun modèle disponible'; const gone = new Set();
+  const text = c.text; let err = 'aucun modèle disponible'; const gone = new Set(); let groqTried = false;
+  // true quand c'est fini (enregistré, ou cours modifié entre-temps), false si la sortie est inutilisable.
+  const keep = (d, model) => {
+    const A = fromAI(d); if(A.clozes.length < 3 && A.cards.length < 3) return false;
+    if(c.text !== text || !DB.courses.includes(c)) return true;
+    c.ai = {model, at: Date.now(), data: d}; save();
+    toast('L\'IA a préparé « ' + c.title + ' ».'); return true;
+  };
   try{
     tours: for(const pause of AI_PAUSES){
     if(pause) await new Promise(ok => setTimeout(ok, pause));
@@ -365,16 +405,15 @@ async function aiRun(c){
       }
       try{
         const j = await r.json();
-        const d = JSON.parse(j.candidates[0].content.parts.map(p => p.text).join(''));
-        const A = fromAI(d); if(A.clozes.length < 3 && A.cards.length < 3) throw 0;
-        if(c.text !== text || !DB.courses.includes(c)) return; // cours modifié ou supprimé entre-temps
-        c.ai = {model: m, at: Date.now(), data: d}; save();
-        toast('L\'IA a préparé « ' + c.title + ' ».'); return;
-      }catch(e){ err = 'réponse illisible'; }
+        if(keep(JSON.parse(j.candidates[0].content.parts.map(p => p.text).join('')), m)) return;
+      }catch(e){}
+      err = 'réponse illisible';
     }
+    // Tout Gemini a échoué au premier tour : secours Groq, avant de patienter pour retenter Gemini.
+    if(!groqTried){ groqTried = true; try{ if(keep(await groqRun(c, text), GROQ_MODEL)) return; }catch(e){} aiMsg.delete(c.id); softRender(); }
     }
     toast('IA indisponible (' + err + ') : questions fabriquées par les règles en attendant.');
-  }finally{ aiBusy.delete(c.id); softRender(); }
+  }finally{ aiBusy.delete(c.id); aiMsg.delete(c.id); softRender(); }
 }
 // Sortie de l'IA -> même forme que analyze(), pour réutiliser onglets, séances et statistiques.
 function fromAI(d){
@@ -643,7 +682,7 @@ function courseView(r){
   return [head, nav, body];
 }
 function aiLine(c){
-  if(aiBusy.has(c.id)) return h('p', {class: 'small muted', role: 'status'}, 'L\'IA prépare la fiche et les questions… (de 10 secondes à 2 minutes si Gemini est chargé)');
+  if(aiBusy.has(c.id)) return h('p', {class: 'small muted', role: 'status'}, aiMsg.get(c.id) || 'L\'IA prépare la fiche et les questions… (de 10 secondes à quelques minutes si Gemini est chargé)');
   if(c.ai) return h('div', {class: 'row small muted'}, 'Fiche et questions préparées par l\'IA.', h('button', {class: 'btn ghost', onclick: () => aiQueue(c)}, 'Regénérer'));
   return h('div', {class: 'row small muted'}, 'Questions fabriquées par des règles.', h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Générer avec l\'IA'));
 }
