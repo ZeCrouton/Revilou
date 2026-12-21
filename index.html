@@ -117,22 +117,33 @@ details summary{cursor:pointer;font-weight:600}
 <div class="wrap" id="app"></div>
 
 <script>
-(() => {
+(async () => {
 'use strict';
 const $app = document.getElementById('app');
 const KEY = 'revilou-v1';
 
 /* ---------- Stockage local ---------- */
+// Deux copies : IndexedDB (des centaines de Mo) et localStorage (environ 5 Mo, plein vers une cinquantaine de gros cours).
+// Au chargement on fusionne les deux (jamais « la plus récente écrase l'autre ») : si l'une échoue, est effacée ou en retard, rien ne se perd.
 let mem = null;
-function loadDB(){ try{ const s = localStorage.getItem(KEY); if(s) return JSON.parse(s); }catch(e){} return mem; }
-let DB = loadDB() || { courses: [], stats: {}, seeded: false };
+const idb = Promise.race([new Promise(res => { try{ const r = indexedDB.open('revilou', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }catch(e){ res(null); } }),
+  new Promise(res => setTimeout(() => res(null), 2000))]);
+const idbGet = async k => { const d = await idb; if(!d) return null; return new Promise(res => { try{ const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }catch(e){ res(null); } }); };
+const idbPut = async (k, v) => { const d = await idb; if(!d) return false; return new Promise(res => { try{ const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); }catch(e){ res(false); } }); };
+const parse = s => { try{ return s ? JSON.parse(s) : null; }catch(e){ return null; } };
+const copyLS = parse((() => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } })()), copyIDB = parse(await idbGet(KEY));
+let DB = copyIDB || copyLS || { courses: [], stats: {}, seeded: false };
+// Demande au navigateur de ne jamais effacer ces données pour faire de la place.
+try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 let toastT = 0;
 function toast(msg){
   document.querySelectorAll('.toast').forEach(n => n.remove());
   const t = h('div', {class:'toast', role:'status'}, msg); document.body.append(t);
   clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200);
 }
-function store(){ mem = DB; try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast('Stockage plein ou bloqué : tes données ne seront pas gardées à la fermeture.'); } }
+function store(){ mem = DB; DB.at = Date.now(); const s = JSON.stringify(DB); let ok = true;
+  try{ localStorage.setItem(KEY, s); }catch(e){ ok = false; try{ localStorage.removeItem(KEY); }catch(e2){} } // plein : on libère la place pour le code de partage, IndexedDB garde tout
+  idbPut(KEY, s).then(r => { if(!r && !ok) toast('Stockage bloqué sur cet appareil : tes données ne seront pas gardées à la fermeture.' + (syncCode() ? ' Elles restent sur tes autres appareils.' : '')); }); }
 function save(){ store(); syncSoon(); }
 
 /* ---------- Fusion de deux copies des données (sauvegarde restaurée ou partage entre appareils) ---------- */
@@ -159,6 +170,7 @@ function mergeData(o){ // fusionne o dans DB ; renvoie true si o n'a pas tout ce
   return stale;
 }
 const sharePayload = () => JSON.stringify({v: 1, courses: DB.courses.filter(c => !c.example), stats: DB.stats, deleted: DB.deleted || {}, days: DB.days || {}});
+if(copyIDB && copyLS) mergeData(copyLS);
 
 /* ---------- Partage automatique entre appareils (via le relais, avec un code secret) ---------- */
 const SYNC = 'revilou-sync'; // hors de DB : le code ne part pas dans la sauvegarde
@@ -173,7 +185,8 @@ let syncT = 0, syncBusy = false, syncInfo = '';
 function syncSoon(ms = 20000){ if(!syncCode()) return; clearTimeout(syncT); syncT = setTimeout(syncNow, ms); }
 async function syncNow(){
   const code = syncCode(); if(!code) return;
-  if(syncBusy || S){ syncSoon(); return; } // jamais pendant une séance : les questions changeraient sous ses yeux
+  // Pas pendant une séance à l'écran (les questions changeraient sous ses yeux) ; mais si l'app passe en arrière-plan, on envoie tout de suite.
+  if(syncBusy || (S && !document.hidden)){ syncSoon(); return; }
   syncBusy = true; clearTimeout(syncT);
   try{
     const r = await fetch(AI_URL + '/sync', {headers: {'x-sync': code}, cache: 'no-store'});
@@ -820,7 +833,7 @@ function syncPanel(){
   if(code){
     const box = h('input', {type: 'text', id: 'scode', readonly: true, value: fmtCode(code), 'aria-label': 'Code de partage'});
     card.append(h('p', {class: 'small muted'}, 'Tes cours, leurs questions et tes progrès se copient tout seuls sur tes appareils qui ont ce code. ' + syncInfo),
-      h('p', {class: 'small'}, 'Code à saisir sur tes autres appareils (garde-le pour toi : il donne accès à tes cours) :'), box,
+      h('p', {class: 'small'}, 'Code à saisir sur tes autres appareils. Note-le quelque part (dans Notes, par exemple) et garde-le pour toi : il donne accès à tes cours, et si un appareil perd ses données, il suffit de le recoller pour tout récupérer.'), box,
       h('div', {class: 'row'},
         h('button', {class: 'btn', onclick: async () => { box.select(); try{ await navigator.clipboard.writeText(fmtCode(code)); toast('Code copié.'); }catch(e){ toast('Sélectionné : copie-le à la main.'); } }}, 'Copier le code'),
         h('button', {class: 'btn', onclick: async () => { await syncNow(); toast(syncInfo); render(); }}, 'Partager maintenant'),
@@ -1031,6 +1044,7 @@ function render(){
   $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : courseView(r)));
   if(act === 'ttl' || act === 'txt'){ const el = document.getElementById(act); el && el.focus(); }
 }
+store(); // remet les deux copies à l'identique (l'une a pu être effacée)
 render();
 // Cours restés sur les règles (import hors ligne, IA saturée) : nouvel essai à chaque ouverture.
 // D'abord récupérer les cours des autres appareils (déjà préparés par l'IA ?), puis relancer l'IA sur ceux qui restent.
