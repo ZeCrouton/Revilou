@@ -187,6 +187,8 @@ function findQuantity(s){
     const t = m[0], i = m.index;
     if(i > 0 && /[\p{L}\-\/]/u.test(s[i - 1])) continue;
     if(/^(19|20)\d\d$/.test(t.trim())) continue;
+    if(/^(1[5-9]|20)\d\d(\s?(à|-|–|et)\s?(1[5-9]|20)\d\d)?$/.test(t.trim())) continue; // années : les fausses réponses « × 1,5 » n'ont pas de sens
+    if(/\bp\.?\s?$/.test(s.slice(0, i))) continue; // numéro de page d'une citation
     if(i === 0 && /^\d+$/.test(t)) continue;
     const rest = t.replace(/[\d\s.,]/g, '');
     if(rest.length > 0 || /\d[.,]\d/.test(t) || /^\d{2,}$/.test(t.trim())) return {idx: i, len: t.length, text: t};
@@ -221,7 +223,8 @@ function defOf(sentence){
   if(!subj) return null;
   subj = subj.trim();
   if(!subj || subj.split(/\s+/).length > 7) return null;
-  if(/^(il|elle|ils|elles|ce|cela|ceci|c['’]|on|cette|ces|cet|celui|celle|ceux|ça|qui|que)\b/i.test(subj)) return null;
+  if(/^(il|elle|ils|elles|ce|cela|ceci|c['’]|on|cette|ces|cet|celui|celle|ceux|ça|qui|que|quel|quelle|quels|quelles|leur|leurs|chaque)\b/i.test(subj)) return null;
+  if(/^[«»"“”→•]/.test(subj) || /\s(ne|n['’])$/i.test(subj)) return null; // « les soins ne sont pas… » n'est pas une définition
   if(/ (et|ou|qui|que|dont|où) /.test(subj) || /[\d()]/.test(subj)) return null;
   if(/^(compris|inférieur|supérieur|égal|de l['’]ordre|de \d|entre|situé|très|plus|moins|souvent|parfois|également|toujours)/i.test(rest.trim())) return null;
   const raw = subj.replace(ART, '').trim();
@@ -236,8 +239,20 @@ function analysis(c){
   if(AN.has(key)) return AN.get(key);
   const A = c.ai ? fromAI(c.ai.data) : analyze(c.text); AN.set(key, A); return A;
 }
+// Bruit des PDF de diapositives : pied de page répété avec le numéro de page, citations, bibliographie.
+function stripNoise(text){
+  const lines = text.split('\n'), key = l => l.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().toLowerCase(), n = {};
+  lines.forEach(l => { const k = key(l); if(k) n[k] = (n[k] || 0) + 1; });
+  return lines.filter(l => { const k = key(l);
+    if(/^[#\s\/.,;:()-]*$/.test(k) && k.includes('#')) return false;   // numéro de page seul
+    if(k.includes('#') && n[k] >= 3 && k.length < 80) return false;     // pied de page qui change seulement de numéro
+    return !/^\(?[^()]{0,80}\b(1[5-9]|20)\d\d[a-z]?(, ?p\.? ?\d+(-\d+)?)?\)[.;,]?$/.test(l.trim()); // citation seule sur sa ligne, ex. « (Collière, 2000) »
+  }).join('\n').replace(/\s?\([^()\n]{0,80}\b(1[5-9]|20)\d\d[a-z]?(, ?p\.? ?\d+(-\d+)?)?\)/g, ''); // citation dans une phrase
+}
+const BIB = /https?:\/\/|www\.|doi\.|\([^()]*,\s*(1[5-9]|20)\d\d|\bISBN\b|\bet al\.|^[\p{Lu}][\p{L}'’-]+,\s(?:[\p{Lu}]\.[\s-]?)+|\(\d{4}[a-z]?\)\.|\bN°\s?\d|\b\d+\(\d+\),\s?\d+|\d{4};|^[\p{Lu}][\p{L}'’-]+ [\p{Lu}]{1,2}\. /u;
+const unbalanced = s => (s.match(/\(/g) || []).length !== (s.match(/\)/g) || []).length; // fragment coupé en plein milieu d'une parenthèse
 function analyze(text){
-  const units = parseUnits(text);
+  const units = parseUnits(stripNoise(text));
   const secs = [{title: null, sents: []}]; const sents = []; const seen = new Set();
   for(const u of units){
     if(u.type === 'h'){ secs.push({title: u.text, sents: []}); continue; }
@@ -245,7 +260,7 @@ function analyze(text){
     for(let s of parts){
       s = s.trim().replace(/\s+/g, ' ').replace(/[;,]$/, '');
       const wc = s.split(' ').length;
-      if(wc < 5 || wc > 60) continue;
+      if(wc < 5 || wc > 60 || BIB.test(s) || unbalanced(s)) continue;
       const id = hash(s); if(seen.has(id)) continue; seen.add(id);
       const o = {id, text: s, wc, sec: secs.length - 1}; secs[secs.length - 1].sents.push(o); sents.push(o);
     }
@@ -281,10 +296,8 @@ function analyze(text){
     if(own) continue;
     let best = null;
     for(const t of terms){ const i = termIn(s, t); if(i >= 0 && (!best || t.raw.length > best.len)) best = {i, len: t.raw.length}; }
-    if(best){ push(s, 'term', best.i, best.len); continue; }
-    let bw = null, bs = 0;
-    for(const m of s.text.matchAll(WORD_RE)){ const sc = wscore(m[0]); if(sc > bs && ((tf[m[0].toLowerCase()] || 1) >= 2 || m[0].length >= 8)){ bs = sc; bw = m; } }
-    if(bw && bs > 1.5) push(s, 'word', bw.index, bw[0].length);
+    if(best) push(s, 'term', best.i, best.len);
+    // Plus de trou sur un « mot fréquent » choisi au hasard : il donnait des questions sans aucun sens.
   }
   // cartes
   const cards = [];
