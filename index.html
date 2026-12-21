@@ -819,6 +819,8 @@ function homeView(){
   if(mine && srch.open) frag.push(h('input', {type: 'search', id: 'srch', class: 'srch', placeholder: 'Un cours ou une matière…', 'aria-label': 'Rechercher un cours ou une matière', autocomplete: 'off', value: srch.q,
     oninput: e => { srch.q = e.target.value; render(); }, onkeydown: e => { if(e.key === 'Escape'){ srch.open = false; srch.q = ''; render(); } }}));
   if(!mine || draft.open) frag.push(addPanel());
+  const mineList = DB.courses.filter(c => !c.example);
+  if(aiBusy.size && mineList.length > 1) frag.push(h('p', {class: 'small muted', role: 'status'}, `IA : ${mineList.filter(c => c.ai).length} / ${mineList.length} cours préparés. Les autres restent utilisables et seront finis tout seuls.`));
   const terms = mine && srch.open ? norm(srch.q).split(' ').filter(Boolean) : [];
   const hit = c => !terms.length || terms.every(t => norm(c.title + ' ' + (c.mat || '')).includes(t));
   // Rangés par matière dès qu'il en existe une ; le reste (et l'exemple) à la fin.
@@ -876,6 +878,7 @@ function addPasted(){
 }
 async function importFiles(files){
   files = files.filter(Boolean); if(!files.length) return;
+  if(files.length > 10 && !confirm(`Tu importes ${files.length} cours d'un coup.\n\nConseil : importe plutôt par lots d'une dizaine. L'IA prépare un cours à la fois et le quota gratuit du jour peut s'épuiser. Les cours restants seront repris automatiquement, mais plus tard.\n\nImporter les ${files.length} cours maintenant ?`)) return;
   let last = null;
   for(const f of files){
     try{
