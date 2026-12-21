@@ -698,7 +698,9 @@ function go(hash){ if(location.hash === hash || (!location.hash && hash === '#')
 /* ---------- Vues ---------- */
 const logo = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 40 40'); s.setAttribute('aria-hidden', 'true');
   s.innerHTML = '<rect width="40" height="40" rx="10" fill="var(--accent)"/><path d="M5 22h8l3-8 5 15 4-11 2 4h8" fill="none" stroke="var(--on-accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
-function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', onclick: () => go('#'), 'aria-label': 'Revilou, accueil'}, logo(), 'Revilou'),
+function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', 'aria-label': 'Revilou : revenir à l\'accueil et actualiser',
+    // Rechargement complet : dernière version du site et des cours partagés (tout est déjà enregistré, rien n'est perdu).
+    onclick: () => { history.replaceState(null, '', location.pathname); location.reload(); }}, logo(), 'Revilou'),
   route().view === 'progress' ? null : h('button', {class: 'btn', onclick: () => go('#progres')}, 'Ma progression')); }
 
 function progressView(){
