@@ -91,7 +91,7 @@ strong.t{color:var(--accent);font-weight:700}
 .opt.wrong{background:var(--bad-soft);border-color:var(--bad)}
 .opt[disabled]{cursor:default}
 .opt[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
-.opt[aria-pressed=true] kbd{background:var(--accent);color:#fff}
+.opt[aria-pressed=true] kbd{background:var(--accent);color:var(--on-accent)}
 .opt.missed{border-color:var(--ink);border-style:dashed}
 .fb{border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .fb.ok{background:var(--good-soft);border:0}
@@ -115,7 +115,24 @@ details summary{cursor:pointer;font-weight:600}
 @media print{body>*:not(#printzone){display:none!important}#printzone{display:block!important;color:#000;background:#fff;font:12pt/1.5 Georgia,serif}#printzone h1{font-size:20pt}#printzone h2{font-size:14pt;margin-top:16pt}}
 .loupe{padding:10px 12px}.loupe[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .srch{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:99px;background:var(--surface);padding:11px 16px;min-height:44px}
-.grp{margin:10px 0 -6px;color:var(--muted)}
+.grp{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 -8px}
+.grp h3{min-width:0;flex:1}
+.fold{background:none;border:0;padding:0;min-height:44px;width:100%;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;color:var(--muted);font:inherit}
+.fold::before{content:'';flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(-45deg);margin:0 2px}
+.fold[aria-expanded=true]::before{transform:translateY(-2px) rotate(45deg)}
+.grp .btn{white-space:nowrap;flex:none}
+.ck{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:400;font-size:1rem;cursor:pointer;border-top:1px solid var(--line);padding:8px 0}
+.ck input{width:22px;height:22px;accent-color:var(--accent);flex:none;margin:0}
+.ck span:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}
+.clock{font-family:var(--font-display);font-weight:700;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.clock.low{color:var(--bad)}
+.hls{max-height:55vh;overflow-y:auto;background:var(--bg);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.hls h3{margin-top:8px}
+.ph{background:none;border:0;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;line-height:1.5;min-height:44px}
+.ph[aria-pressed=true]{background:var(--mark)}
+.play{position:sticky;top:70px;z-index:5}
+.play .row{gap:6px}.play .btn{padding-inline:12px}
+.play .now{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:96px}
 .day{background:var(--accent);border-radius:6px 6px 2px 2px}
 .day.off{background:var(--soft)}
@@ -333,8 +350,24 @@ function defOf(sentence){
 const AN = new Map();
 function analysis(c){
   const key = c.id + ':' + c.text.length + ':' + hash(c.text.slice(0, 200)) + ':' + (c.ai ? c.ai.at : '');
-  if(AN.has(key)) return AN.get(key);
-  const A = c.ai ? fromAI(c.ai.data) : analyze(c.text); AN.set(key, A); return A;
+  let A = AN.get(key); if(!A){ A = c.ai ? fromAI(c.ai.data) : analyze(c.text); AN.set(key, A); }
+  if(!(c.hl && c.hl.length)) return A;
+  const k2 = c.hl.join('|'); // les passages surlignés ajoutent leurs cartes, sans toucher au reste
+  if(!A.hlA || A.hlK !== k2){ A.hlK = k2; A.hlA = {...A, cards: [...c.hl.map(hlCard), ...A.cards]}; }
+  return A.hlA;
+}
+// Un passage surligné devient une carte : on cache sa valeur chiffrée, sinon la fin de la phrase.
+function hlCard(t){
+  const q = findQuantity(t), w = t.split(' '), k = Math.max(2, Math.ceil(w.length / 2));
+  return {id: 'h' + hash(t), type: 'qa', hl: true, front: q ? t.slice(0, q.idx) + '…………' + t.slice(q.idx + q.len) : w.slice(0, k).join(' ') + ' …………', back: t, sentence: t};
+}
+// Phrases du cours, dans l'ordre, pour l'écran de surlignage.
+function phrases(text){
+  const out = [], seen = new Set();
+  parseUnits(stripNoise(text)).forEach(u => { if(u.type === 'h'){ out.push({h: u.text}); return; }
+    (u.type === 'li' ? [u.text] : splitSentences(u.text)).forEach(t => { t = t.trim().replace(/\s+/g, ' ').replace(/[;,]$/, '');
+      if(t.split(' ').length < 4 || seen.has(t)) return; seen.add(t); out.push({t}); }); });
+  return out;
 }
 // Bruit des PDF de diapositives : pied de page répété avec le numéro de page, citations, bibliographie.
 function stripNoise(text){
@@ -550,15 +583,15 @@ function hl(text, A){
 
 /* ---------- Statistiques de révision ---------- */
 const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-function record(id, ok){ const s = ST()[id] || {r: 0, w: 0, t: 0, ok: null}; if(ok) s.r++; else s.w++; s.ok = ok; s.t = Date.now(); ST()[id] = s;
+function record(id, ok, later){ const s = ST()[id] || {r: 0, w: 0, t: 0, ok: null}; if(ok) s.r++; else s.w++; s.ok = ok; s.t = Date.now(); ST()[id] = s;
   const m = (DB.days = DB.days || {})[dayKey(s.t)] = DB.days[dayKey(s.t)] || {}, v = m[DEV] = m[DEV] || [0, 0]; v[0]++; if(ok) v[1]++; // [réponses, justes] du jour sur cet appareil
-  save(); }
+  if(!later) save(); }
 const dayTotal = d => Object.values((DB.days || {})[d] || {}).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
 function zstate(z){ let last = null; for(const p of ['q', 'v', 't', 'm']){ const s = ST()[p + z.id]; if(s && (!last || s.t > last.t)) last = s; } return last ? (last.ok ? 'ok' : 'weak') : 'new'; }
 function cstate(c){ const s = ST()[c.id]; return s ? (s.ok ? 'ok' : 'weak') : 'new'; }
 function recent(id){ const s = ST()[id]; return s && Date.now() - s.t < 2 * 864e5; }
 const zweight = z => { const s = zstate(z); return s === 'new' ? 2 : s === 'weak' ? 5 : (['q', 'v', 't', 'm'].some(p => recent(p + z.id)) ? 0.3 : 1); };
-const cweight = c => { const s = cstate(c); return s === 'new' ? 2 : s === 'weak' ? 5 : (recent(c.id) ? 0.3 : 0.8); };
+const cweight = c => { const s = cstate(c); return (c.hl ? 3 : 1) * (s === 'new' ? 2 : s === 'weak' ? 5 : (recent(c.id) ? 0.3 : 0.8)); }; // surligné : trois fois plus souvent
 function wsample(items, n, wf){
   const pool = items.map(x => ({x, w: wf(x)})); const out = [];
   while(out.length < n && pool.length){
@@ -700,13 +733,13 @@ function seed(){
 seed();
 
 /* ---------- Navigation ---------- */
-const route = () => { if(location.hash === '#progres') return {view: 'progress'}; const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
+const route = () => { if(location.hash === '#progres') return {view: 'progress'}; if(location.hash === '#mix') return {view: 'mix'}; const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
 let S = null;            // séance en cours (cartes ou quiz)
 let cfg = {n: 10, f: 'deux'};
 let draft = {title: '', text: '', open: false};
 let busy = '';
 let confirmDel = false;
-window.addEventListener('hashchange', () => { S = null; confirmDel = false; matNew = null; matOpen = false; render(); window.scrollTo(0, 0);
+window.addEventListener('hashchange', () => { readStop(); S = null; confirmDel = false; matNew = null; matOpen = false; render(); window.scrollTo(0, 0);
   if(pendingStart){ const f = pendingStart; pendingStart = null; f(); } });
 function go(hash){ if(location.hash === hash || (!location.hash && hash === '#')){ S = null; render(); } else location.hash = hash; }
 
@@ -811,8 +844,12 @@ function matPicker(cur, pick){
 }
 function loupeIcon(){ const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '20'); s.setAttribute('height', '20'); s.setAttribute('aria-hidden', 'true');
   s.innerHTML = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'; return s; }
+// Matières repliées : propre à chaque appareil. '' = « Sans matière ».
+let plis = new Set(parse((() => { try{ return localStorage.getItem('revilou-plis'); }catch(e){ return null; } })()) || []);
+function plier(m){ plis.has(m) ? plis.delete(m) : plis.add(m); try{ localStorage.setItem('revilou-plis', JSON.stringify([...plis])); }catch(e){} render(); }
 function homeView(){
   const frag = [], today = todayCard(), mine = DB.courses.some(c => !c.example);
+  const ex = examCard(); if(ex) frag.push(ex);
   if(today) frag.push(h('h1', null, 'Aujourd\'hui'), today);
   frag.push(h('div', {class: 'sec'}, h('div', {class: 'row', style: 'justify-content:space-between'}, h(today ? 'h2' : 'h1', null, 'Tes cours'),
       h('div', {class: 'row'},
@@ -827,10 +864,15 @@ function homeView(){
   const terms = mine && srch.open ? norm(srch.q).split(' ').filter(Boolean) : [];
   const hit = c => !terms.length || terms.every(t => norm(c.title + ' ' + (c.mat || '')).includes(t));
   // Rangés par matière dès qu'il en existe une ; le reste (et l'exemple) à la fin.
+  if(mineList.length > 1) frag.push(h('button', {class: 'btn', onclick: () => openMix([])}, 'S\'entraîner sur plusieurs cours'));
   const ms = mats(), rest = DB.courses.filter(c => c.example || !c.mat);
-  const groups = ms.length ? [...ms.map(m => [m, DB.courses.filter(c => !c.example && c.mat === m)]), ['Sans matière', rest]] : [[null, DB.courses]];
+  const groups = ms.length ? [...ms.map(m => [m, DB.courses.filter(c => !c.example && c.mat === m)]), ['', rest]] : [[null, DB.courses]];
   let shown = 0;
-  groups.forEach(([m, all]) => { const list = all.filter(hit); shown += list.length; if(m && list.length) frag.push(h('h3', {class: 'grp'}, m)); list.forEach(courseBtn); });
+  groups.forEach(([m, all]) => { const list = all.filter(hit); shown += list.length; if(!list.length) return;
+    const open = m === null || !!terms.length || !plis.has(m), weak = open ? 0 : list.reduce((a, c) => a + courseStats(analysis(c)).weak, 0); // une recherche déplie tout
+    if(m !== null) frag.push(h('div', {class: 'grp'}, h('h3', null, h('button', {class: 'fold', 'aria-expanded': String(open), onclick: () => plier(m)}, h('span', null, `${m || 'Sans matière'} (${list.length})`), weak ? h('span', {class: 'chip warn'}, weak + ' à revoir') : null)),
+      m ? h('button', {class: 'btn ghost', 'aria-label': 'S\'entraîner sur la matière ' + m, onclick: () => openMix(all.map(c => c.id))}, 'S\'entraîner') : null));
+    if(open) list.forEach(courseBtn); });
   if(terms.length && !shown) frag.push(h('p', {class: 'muted'}, 'Aucun cours ni matière ne correspond.'));
   function courseBtn(c){
     const A = analysis(c), st = courseStats(A), busyAI = aiBusy.has(c.id);
@@ -1016,10 +1058,11 @@ function ficheData(c, A){
     parts.push({title: sec.title || (multi ? 'Introduction' : ''), items}); });
   const gloss = A.terms.slice().sort((a, b) => a.display.localeCompare(b.display, 'fr')).map(t => [t.display, t.sent.text]);
   const vals = A.cards.filter(x => x.type === 'num').map(v => [String(v.z.ans), v.sentence]);
-  return {title: c.title, mat: c.mat || '', parts, gloss, vals};
+  return {title: c.title, mat: c.mat || '', top: c.hl || [], parts, gloss, vals};
 }
 function ficheText(d){
   const L = [d.title.toUpperCase()]; if(d.mat) L.push(d.mat);
+  if(d.top.length){ L.push('', 'À RETENIR EN PRIORITÉ'); d.top.forEach(t => L.push('• ' + t)); }
   d.parts.forEach(p => { L.push(''); if(p.title) L.push(p.title); p.items.forEach(t => L.push('• ' + t)); });
   if(d.gloss.length){ L.push('', 'GLOSSAIRE'); d.gloss.forEach(([a, b]) => L.push('• ' + a + ' : ' + b)); }
   if(d.vals.length){ L.push('', 'VALEURS À RETENIR'); d.vals.forEach(([a, b]) => L.push('• ' + a + ' : ' + b)); }
@@ -1029,6 +1072,7 @@ const escH = t => String(t).replace(/[&<>"]/g, m => ({'&': '&amp;', '<': '&lt;',
 function ficheHtml(d){
   const ul = a => '<ul>' + a.map(t => '<li>' + escH(t) + '</li>').join('') + '</ul>';
   return '<h1>' + escH(d.title) + '</h1>' + (d.mat ? '<p><em>' + escH(d.mat) + '</em></p>' : '')
+    + (d.top.length ? '<h2>À retenir en priorité</h2>' + ul(d.top) : '')
     + d.parts.map(p => (p.title ? '<h2>' + escH(p.title) + '</h2>' : '') + ul(p.items)).join('')
     + (d.gloss.length ? '<h2>Glossaire</h2>' + ul(d.gloss.map(([a, b]) => a + ' : ' + b)) : '')
     + (d.vals.length ? '<h2>Valeurs à retenir</h2>' + ul(d.vals.map(([a, b]) => a + ' : ' + b)) : '')
@@ -1062,12 +1106,55 @@ function sharePanel(c, A){
       h('button', {class: 'btn', onclick: () => saveFile(new Blob([text], {type: 'text/plain'}), fname + '.txt')}, 'Texte (.txt)'),
       h('button', {class: 'btn', onclick: () => { copyText(); toast('Fiche copiée.'); }}, 'Copier')));
 }
+// Lecture à voix haute, avec la voix du téléphone ou de l'ordinateur (rien n'est envoyé par Revilou).
+// Une phrase à la fois : Chrome coupe les longs textes, et sa pause ne marche pas sur Android ; on reprend donc au début de la phrase.
+const CAN_READ = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+let rd = null, rdRate = 1, rdLock = null; // rd = {id, parts, i, on, u}
+const SAY = [[/mm\s?Hg/g, 'millimètres de mercure'], [/µg|mcg/g, 'microgrammes'], [/µmol/g, 'micromoles'], [/mmol/g, 'millimoles'], [/\bmg(?=\s?\/)/g, 'milligrammes'], [/\bm[lL](?=\s?\/)/g, 'millilitres'], [/\bg(?=\s?\/)/g, 'grammes'],
+  [/\s?\/\s?L\b/g, ' par litre'], [/\s?\/\s?dL\b/g, ' par décilitre'], [/\s?\/\s?kg\b/g, ' par kilo'], [/\s?\/\s?min\b/g, ' par minute'], [/\bbpm\b/g, 'battements par minute'],
+  [/°\s?C\b/g, ' degrés'], [/(\d)\s?\/\s?(\d)/g, '$1 sur $2'], [/≥/g, ' supérieur ou égal à '], [/≤/g, ' inférieur ou égal à '], [/>/g, ' supérieur à '], [/</g, ' inférieur à '], [/→/g, ', '], [/[•«»]/g, ' ']];
+const sayable = t => SAY.reduce((a, [r, v]) => a.replace(r, v), t).replace(/\s+/g, ' ').trim();
+function readParts(d){
+  const out = [d.title], seen = new Set(), add = t => { if(t && !seen.has(t)){ seen.add(t); out.push(t); } };
+  if(d.top.length){ out.push('À retenir en priorité'); d.top.forEach(add); }
+  d.parts.forEach(p => { const it = p.items.filter(t => !seen.has(t)); if(!it.length) return; if(p.title) out.push(p.title); it.forEach(add); });
+  d.gloss.forEach(g => add(g[1])); d.vals.forEach(v => add(v[1])); // souvent déjà lus dans les points clés
+  return out;
+}
+function readPaint(){ const el = document.getElementById('lecture'), c = el && DB.courses.find(x => x.id === route().id); if(c) el.replaceWith(readBar(c, analysis(c))); }
+function readStop(){ if(!rd) return; rd = null; speechSynthesis.cancel(); if(rdLock){ rdLock.release().catch(() => {}); rdLock = null; } readPaint(); }
+function readPause(){ rd.on = false; rd.u = null; speechSynthesis.cancel(); readPaint(); }
+function readSay(){
+  const me = rd, u = me.u = new SpeechSynthesisUtterance(sayable(me.parts[me.i])), fr = speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang));
+  u.lang = 'fr-FR'; u.rate = rdRate; const v = fr.find(x => /fr[-_]FR/i.test(x.lang) && x.localService) || fr.find(x => /fr[-_]FR/i.test(x.lang)) || fr[0]; if(v) u.voice = v;
+  const mine = () => rd === me && me.u === u;
+  u.onend = () => { if(!mine()) return; if(++me.i >= me.parts.length) readStop(); else readSay(); };
+  u.onerror = e => { if(!mine() || /interrupted|canceled/.test(e.error)) return; readStop(); toast('La lecture ne marche pas ici : vérifie qu\'une voix française est installée sur ton appareil.'); };
+  speechSynthesis.speak(u); readPaint();
+}
+async function readStart(c, A){
+  readStop(); rd = {id: c.id, parts: readParts(ficheData(c, A)), i: 0, on: true}; readSay();
+  try{ const l = await navigator.wakeLock.request('screen'); if(rd) rdLock = l; else l.release(); }catch(e){} // écran allumé : éteint, beaucoup de téléphones coupent la voix
+}
+function readJump(k){ rd.i = Math.max(0, Math.min(rd.parts.length - 1, rd.i + k)); rd.u = null; speechSynthesis.cancel(); if(rd.on) readSay(); else readPaint(); }
+function readBar(c, A){
+  if(!rd || rd.id !== c.id) return h('div', {id: 'lecture', class: 'row'}, h('button', {class: 'btn', onclick: () => readStart(c, A)}, 'Écouter la fiche'));
+  return h('div', {id: 'lecture', class: 'card play'}, h('p', {class: 'small now'}, rd.parts[rd.i]),
+    h('div', {class: 'row'}, h('button', {class: 'btn', 'aria-label': 'Phrase précédente', onclick: () => readJump(-1)}, '‹'),
+      h('button', {class: 'btn primary', onclick: () => { if(rd.on) readPause(); else { rd.on = true; readSay(); } }}, rd.on ? 'Pause' : 'Reprendre'),
+      h('button', {class: 'btn', 'aria-label': 'Phrase suivante', onclick: () => readJump(1)}, '›'),
+      h('button', {class: 'btn', 'aria-label': 'Vitesse de lecture', onclick: () => { rdRate = {1: 1.25, 1.25: 1.5, 1.5: 0.8, 0.8: 1}[rdRate]; readJump(0); }}, '× ' + String(rdRate).replace('.', ',')),
+      h('button', {class: 'btn ghost', onclick: readStop}, 'Arrêter')));
+}
+window.addEventListener('pagehide', readStop);
 function ficheTab(c, A){
   const out = h('div', {class: 'wrap', style: 'gap:18px'});
   if(A.sents.length < 3){ out.append(h('div', {class: 'card'}, h('p', null, 'Il n\'y a pas assez de texte à analyser. Regarde l\'onglet « Modifier ».'))); return out; }
   const nVal = A.cards.filter(x => x.type === 'num').length;
   out.append(A.ai ? h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.secs.length + ' parties'), h('span', {class: 'chip'}, A.sents.length + ' points clés'))
     : h('div', {class: 'stats'}, h('span', {class: 'chip'}, A.terms.length + ' notions'), h('span', {class: 'chip'}, nVal + ' valeurs à retenir'), h('span', {class: 'chip'}, A.sents.length + ' phrases')));
+  if(CAN_READ) out.append(readBar(c, A));
+  if(c.hl && c.hl.length) out.append(h('div', {class: 'card'}, h('h2', null, 'Mes passages surlignés'), h('div', {class: 'sec'}, h('ul', null, c.hl.map(t => h('li', null, hl(t, A)))))));
   const multi = A.secs.filter(s => s.sents.length).length > 1;
   const pts = h('div', {class: 'card'}, h('h2', null, 'Points clés'));
   A.secs.forEach(sec => {
@@ -1092,10 +1179,12 @@ const lenPicker = () => h('div', {class: 'field'}, h('label', {for: 'len'}, 'Nom
   h('select', {id: 'len', onchange: e => cfg.n = +e.target.value}, [[5, '5 (séance rapide)'], [10, '10'], [20, '20'], [30, '30'], [999, 'Toutes']].map(([v, l]) => h('option', {value: v, selected: cfg.n === v}, l))));
 
 function cartesTab(c, A){
+  const hc = A.cards.filter(x => x.hl);
   if(!A.cards.length) return h('div', {class: 'card'}, h('p', null, 'Aucune carte à fabriquer : le cours ne contient ni définition ni valeur chiffrée repérable.'));
   return h('div', {class: 'card'}, h('h2', null, 'Cartes de révision'),
     h('p', {class: 'muted'}, `${A.cards.length} cartes : ${A.ai ? 'questions et réponses tirées du cours' : 'notions à définir et valeurs à retenir'}. Celles que tu rates reviennent plus souvent.`), lenPicker(),
-    h('button', {class: 'btn primary', onclick: () => startCards(wsample(A.cards, cfg.n, cweight))}, 'Commencer'));
+    h('button', {class: 'btn primary', onclick: () => startCards(wsample(A.cards, cfg.n, cweight))}, 'Commencer'),
+    hc.length ? h('button', {class: 'btn', onclick: () => startCards(shuffle(hc))}, `Seulement mes passages surlignés (${hc.length})`) : null);
 }
 function qcmTab(c, A){
   const multi = A.clozes.some(z => z.kind === 'aimulti'), f = cfg.f;
@@ -1111,7 +1200,8 @@ function qcmTab(c, A){
   if(n < 4) return h('div', {class: 'card'}, title, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier ».'));
   const old = !multi && f === 'deux' ? prep() : null;
   return h('div', {class: 'card'}, title, h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, old, lenPicker(),
-    h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < Math.min(3, n)){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'));
+    h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < Math.min(3, n)){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'),
+    h('button', {class: 'btn', onclick: () => openMix([c.id], true)}, 'Passer un examen blanc sur ce cours'));
 }
 function trousTab(c, A){
   const only = A.ai && A.clozes.filter(z => z.kind === 'trou'); const n = (only || A.clozes).length;
@@ -1135,7 +1225,7 @@ function erreursTab(c, A){
 function texteTab(c, A){
   const ta = h('textarea', {id: 'ctext', style: 'min-height:260px'}, c.text);
   const ti = h('input', {type: 'text', id: 'ctitle', value: c.title});
-  return h('div', {class: 'card'}, h('h2', null, 'Modifier le cours'),
+  return h('div', {class: 'wrap', style: 'gap:18px'}, hlPanel(c), h('div', {class: 'card'}, h('h2', null, 'Modifier le cours'),
     h('p', {class: 'muted'}, 'Voici le texte que Revilou a lu dans ton fichier. La fiche, les cartes et toutes les questions sont fabriquées à partir de lui : ce que tu changes ici change ce que tu révises.'),
     h('ul', {class: 'small muted'},
       h('li', null, 'Corrige une erreur de lecture du PDF : mot coupé, lettres bizarres, ligne de bas de page.'),
@@ -1146,10 +1236,24 @@ function texteTab(c, A){
     h('div', {class: 'field'}, h('label', {for: 'ctext'}, 'Texte du cours'), ta),
     h('div', {class: 'row'},
       h('button', {class: 'btn primary', onclick: () => { const changed = c.text !== ta.value; c.title = ti.value.trim() || c.title; c.text = ta.value; delete c.example; c.u = Date.now();
-        if(changed){ delete c.ai; c.by = DEV; aiQueue(c); } save(); toast(changed ? 'Cours enregistré : l\'IA refait les questions.' : 'Titre enregistré.'); render(); }}, 'Enregistrer les modifications'),
+        if(changed){ delete c.ai; c.by = DEV; if(c.hl){ const ok = new Set(phrases(c.text).map(x => x.t)); c.hl = c.hl.filter(t => ok.has(t)); } aiQueue(c); } save(); toast(changed ? 'Cours enregistré : l\'IA refait les questions.' : 'Titre enregistré.'); render(); }}, 'Enregistrer les modifications'),
       confirmDel
         ? [h('button', {class: 'btn bad', onclick: () => { DB.courses = DB.courses.filter(x => x.id !== c.id); (DB.deleted = DB.deleted || {})[c.id] = Date.now(); save(); confirmDel = false; go('#'); }}, 'Confirmer la suppression'), h('button', {class: 'btn ghost', onclick: () => { confirmDel = false; render(); }}, 'Annuler')]
-        : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours')));
+        : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours'))));
+}
+function hlPanel(c){
+  const list = phrases(c.text); if(!list.some(x => x.t)) return null;
+  const n = h('p', {class: 'small muted', role: 'status'});
+  const count = () => { const k = (c.hl || []).length; n.textContent = k ? `${k} passage${k > 1 ? 's' : ''} surligné${k > 1 ? 's' : ''}.` : 'Aucun passage surligné.'; };
+  count();
+  // Pas de nouveau rendu au toucher : la liste garde sa position et le texte en cours de modification n'est pas perdu.
+  return h('div', {class: 'card'}, h('h2', null, 'Surligner l\'important'),
+    h('p', {class: 'muted'}, 'Touche une phrase pour la surligner. Elle passe en tête de ta fiche et devient une carte qui revient plus souvent.'),
+    h('div', {class: 'hls'}, list.map(x => x.h ? h('h3', null, x.h) : h('button', {class: 'ph', 'aria-pressed': String((c.hl || []).includes(x.t)), onclick: e => {
+      const on = !(c.hl || []).includes(x.t);
+      c.hl = on ? list.filter(y => y.t && (y.t === x.t || (c.hl || []).includes(y.t))).map(y => y.t) : c.hl.filter(t => t !== x.t);
+      if(!c.hl.length) delete c.hl;
+      c.u = Date.now(); save(); e.currentTarget.setAttribute('aria-pressed', String(on)); count(); }}, x.t))), n);
 }
 
 /* ---------- Séances ---------- */
@@ -1176,15 +1280,114 @@ function cardsRun(c, A){
   const answer = ok => { record(card.id, ok); S.res[S.i] = ok; S.i++; S.flip = false; render(); };
   return h('div', {class: 'wrap', style: 'gap:14px'}, prog(S.i, S.list.length),
     h('button', {class: 'flash' + (S.flip ? ' back' : ''), onclick: () => { S.flip = !S.flip; render(); }, 'aria-live': 'polite'},
-      h('span', {class: 'chip'}, {term: 'Notion', qa: 'Question'}[card.type] || 'Valeur à retenir'), S.flip ? back : front,
+      h('span', {class: 'chip'}, card.hl ? 'Surligné : complète' : {term: 'Notion', qa: 'Question'}[card.type] || 'Valeur à retenir'), S.flip ? back : front,
       h('span', {class: 'small muted'}, S.flip ? 'Touche pour revenir' : 'Touche pour retourner')),
     S.flip ? h('div', {class: 'row', style: 'justify-content:center'}, h('button', {class: 'btn bad', onclick: () => answer(false)}, 'À revoir'), h('button', {class: 'btn good', onclick: () => answer(true)}, 'Je savais')) : null,
     quitBtn());
 }
+// Reposer des questions ratées : chacune avec le vocabulaire de son propre cours (q.cid, séance sur plusieurs cours).
+function redo(list, A){
+  return shuffle(list.map(q => { const c = q.cid && DB.courses.find(x => x.id === q.cid), B = c ? analysis(c) : A;
+    return {...((B && makeQuestion(B, q.z, q.form === 'typed' ? 'typed' : 'qcm')) || q), cid: q.cid}; }));
+}
+
+/* ---------- Séance sur plusieurs cours : révision mélangée ou examen blanc ---------- */
+let mx = {sel: new Set(), exam: false, n: 20, min: 20};
+function openMix(ids, exam){ mx.sel = new Set(ids); mx.exam = !!exam; go('#mix'); }
+const askable = A => A.ai ? A.clozes.filter(z => z.kind !== 'trou') : A.clozes;
+const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+// Même part pour chaque cours : un tour de table jusqu'à avoir le compte.
+function mixQuiz(courses, n){
+  const lots = shuffle(courses).map(c => { const A = analysis(c); return buildQuiz(A, 'qcm', n, askable(A)).map(q => ({...q, cid: c.id})); }), out = [];
+  for(let k = 0; out.length < n && lots.some(l => k < l.length); k++) for(const l of lots) if(k < l.length && out.length < n) out.push(l[k]);
+  return shuffle(out);
+}
+// L'examen est gardé sur l'appareil à chaque réponse : page fermée ou actualisée, on le reprend (le chrono, lui, continue).
+const EXAM = 'revilou-exam'; let exMem = parse((() => { try{ return localStorage.getItem(EXAM); }catch(e){ return null; } })());
+function exKeep(x){ exMem = x; try{ if(x) localStorage.setItem(EXAM, JSON.stringify(x)); else localStorage.removeItem(EXAM); }catch(e){} }
+let exT = 0;
+const clockTxt = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+function exTick(){
+  if(!S || S.type !== 'exam' || S.done){ clearInterval(exT); exT = 0; return; }
+  const left = S.end - Date.now(), el = document.getElementById('clock');
+  if(left <= 0){ exFinish(true); return; }
+  if(el){ el.textContent = clockTxt(left); el.classList.toggle('low', left < 60000); }
+}
+function exRun(){ if(!exT) exT = setInterval(exTick, 500); exTick(); }
+function startExam(list, min){ S = {type: 'exam', list, i: 0, given: list.map(() => null), at: Date.now(), end: Date.now() + min * 60000}; exKeep(S); render(); window.scrollTo(0, 0); exRun(); }
+function exResume(){ const x = exMem; if(!x) return; const f = () => { S = x; render(); exRun(); }; if(location.hash === '#mix') f(); else { pendingStart = f; go('#mix'); } }
+const exVoid = g => g == null || (Array.isArray(g) && !g.some(Boolean));
+const exOk = (q, g) => exVoid(g) ? false : q.form === 'qcm' ? g === q.ci : q.form === 'vf' ? g === q.truth : q.options.every((_, k) => !!g[k] === q.good.includes(k));
+function exFinish(late){
+  S.done = true; S.late = !!late; S.used = Math.min(Date.now(), S.end) - S.at; S.res = S.list.map((q, k) => exOk(q, S.given[k]));
+  S.list.forEach((q, k) => { if(!exVoid(S.given[k])) record(q.id, S.res[k], true); }); // sans réponse : compte dans la note, pas dans les erreurs du cours
+  exKeep(null); save(); render(); window.scrollTo(0, 0);
+}
+function examCard(){
+  if(!exMem || S) return null; const left = exMem.end - Date.now();
+  return h('div', {class: 'card'}, h('p', null, h('strong', null, 'Examen blanc en cours'), left > 0 ? ` : il reste ${Math.ceil(left / 60000)} min.` : ' : le temps est écoulé.'),
+    h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: exResume}, left > 0 ? 'Reprendre' : 'Voir ma note'), h('button', {class: 'btn ghost', onclick: () => { exKeep(null); render(); }}, 'Abandonner')));
+}
+function examRun(){
+  const n = S.list.length;
+  if(S.done){
+    const ok = S.res.filter(Boolean).length, blank = S.given.filter(exVoid).length, miss = S.list.filter((_, k) => !S.res[k]), ids = [...new Set(S.list.map(q => q.cid))];
+    const say = (q, g) => exVoid(g) ? 'pas de réponse' : q.form === 'vf' ? (g ? 'Vrai' : 'Faux') : q.form === 'qcm' ? q.options[g] : q.options.filter((_, k) => g[k]).join(' · ');
+    const right = q => q.form === 'vf' ? (q.truth ? 'Vrai' : 'Faux') : q.form === 'qcm' ? q.options[q.ci] : q.good.map(k => q.options[k]).join(' · ');
+    return [h('div', {class: 'card', style: 'align-items:center;text-align:center'}, h('h2', null, S.late ? 'Temps écoulé' : 'Copie rendue'),
+        h('div', {class: 'score'}, (Math.round(ok / n * 200) / 10).toLocaleString('fr-FR') + ' / 20'),
+        h('p', {class: 'muted'}, `${plural(ok, 'bonne')} ${ok > 1 ? 'réponses' : 'réponse'} sur ${n}, en ${clockTxt(S.used)}.` + (blank ? ` ${plural(blank, 'question')} sans réponse.` : '')),
+        h('div', {class: 'row', style: 'justify-content:center'}, miss.length ? h('button', {class: 'btn primary', onclick: () => { startQuiz(redo(miss)); window.scrollTo(0, 0); }}, 'Refaire les erreurs') : null, h('button', {class: 'btn', onclick: () => { S = null; render(); }}, 'Terminer'))),
+      ids.length > 1 ? h('div', {class: 'card'}, h('h2', null, 'Par cours'), h('div', {class: 'err-list'}, ids.map(id => { const c = DB.courses.find(x => x.id === id), ks = S.list.map((q, k) => k).filter(k => S.list[k].cid === id), g = ks.filter(k => S.res[k]).length;
+        return h('div', {class: 'err'}, h('span', null, c ? c.title : 'Cours supprimé'), h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${g / ks.length * 100}%`})), h('span', {class: 'small muted'}, `${g} / ${ks.length}`))); }))) : null,
+      miss.length ? h('div', {class: 'card'}, h('h2', null, 'Correction'), h('div', {class: 'err-list'}, S.list.map((q, k) => S.res[k] ? null : h('div', {class: 'err'},
+        h('strong', null, q.form === 'vf' ? 'Vrai ou faux : ' + q.statement : q.prompt || q.z.pre + '………' + q.z.post),
+        h('span', {class: 'small muted'}, 'Ta réponse : ' + say(q, S.given[k])), h('span', null, 'Réponse juste : ', h('mark', {class: 'q'}, right(q))),
+        q.note ? h('span', {class: 'small'}, q.note) : q.form === 'vf' && !q.truth ? h('span', {class: 'small'}, q.expl.pre + q.expl.ans + q.expl.post) : null)))) : null].filter(Boolean);
+  }
+  const q = S.list[S.i], g = S.given[S.i], left = S.end - Date.now(), blank = S.given.filter(exVoid).length;
+  const set = v => { S.given[S.i] = v; exKeep(S); render(); }, to = k => { S.i = k; exKeep(S); render(); window.scrollTo(0, 0); };
+  const opts = q.form === 'vf' ? ['Vrai', 'Faux'] : q.options, on = k => q.form === 'vf' ? g === (k === 0) : q.form === 'qcm' ? g === k : !!(g && g[k]);
+  const pick = k => set(q.form === 'vf' ? k === 0 : q.form === 'qcm' ? k : opts.map((_, j) => j === k ? !on(j) : on(j)));
+  const end = () => { if(!blank || confirm(`Il reste ${plural(blank, 'question')} sans réponse. Rendre la copie quand même ?`)) exFinish(); };
+  return [h('div', {class: 'card'},
+    h('div', {class: 'row', style: 'justify-content:space-between'}, h('span', {class: 'small muted'}, `Question ${S.i + 1} sur ${n}`), h('span', {class: 'clock' + (left < 60000 ? ' low' : ''), id: 'clock', role: 'timer', 'aria-label': 'Temps restant'}, clockTxt(left))),
+    h('div', {class: 'bar'}, h('i', {style: `width:${(n - blank) / n * 100}%`})),
+    h('p', {class: 'small muted'}, q.form === 'vf' ? 'Vrai ou faux ?' : q.form === 'multi' ? 'Une ou plusieurs réponses justes : coche tout ce qui est juste' : q.prompt ? 'Une seule réponse juste' : 'Complète la phrase'),
+    h('p', {class: 'qtext'}, q.form === 'vf' ? q.statement : q.prompt || [q.z.pre, h('span', {class: 'blank'}), q.z.post]),
+    h('div', {class: 'opts'}, opts.map((o, k) => h('button', {class: 'opt', 'data-k': k, 'aria-pressed': String(on(k)), onclick: () => pick(k)}, h('kbd', null, q.form === 'multi' && on(k) ? '✓' : k + 1), o))),
+    h('div', {class: 'row', style: 'justify-content:space-between'}, h('button', {class: 'btn', disabled: !S.i, onclick: () => to(S.i - 1)}, 'Précédente'),
+      S.i + 1 < n ? h('button', {class: 'btn primary', onclick: () => to(S.i + 1)}, 'Suivante') : h('button', {class: 'btn primary', onclick: end}, 'Rendre ma copie'))),
+    S.i + 1 < n ? h('button', {class: 'btn ghost', onclick: end}, 'Rendre ma copie maintenant') : null].filter(Boolean);
+}
+function mixView(){
+  if(S){ const q = S.list[S.i], c = S.type !== 'exam' && q && DB.courses.find(x => x.id === q.cid);
+    return [h('p', {class: 'small muted focus'}, S.type === 'exam' ? 'Examen blanc' : c ? c.title : 'Plusieurs cours'), ...(S.type === 'exam' ? examRun() : [quizRun()])]; }
+  const mine = DB.courses.filter(c => !c.example), all = (mine.length ? mine : DB.courses).filter(c => askable(analysis(c)).length >= 3);
+  const back = h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours');
+  if(!all.length) return [back, h('div', {class: 'card'}, h('p', null, 'Ajoute d\'abord un cours : il n\'y a pas encore assez de questions.'))];
+  const sel = all.filter(c => mx.sel.has(c.id)), dispo = sel.reduce((a, c) => a + askable(analysis(c)).length, 0);
+  const ms = mats(), groups = [...ms.map(m => [m, all.filter(c => c.mat === m)]), [ms.length ? 'Sans matière' : 'Cours', all.filter(c => !c.mat)]].filter(g => g[1].length);
+  const mode = (v, l) => h('button', {class: 'mat', 'aria-pressed': String(mx.exam === v), onclick: () => { mx.exam = v; render(); }}, l);
+  const num = (id, l, vals, cur, set, unit) => h('div', {class: 'field'}, h('label', {for: id}, l), h('select', {id, onchange: e => { set(+e.target.value); render(); }}, vals.map(v => h('option', {value: v, selected: v === cur}, v + unit))));
+  const start = () => { const list = mixQuiz(sel, mx.n);
+    if(list.length < 3){ toast('Pas assez de questions dans ces cours. Choisis-en d\'autres.'); return; }
+    if(list.length < mx.n) toast(`Ces cours ne donnent que ${list.length} questions.`);
+    if(mx.exam){ if(exMem && !confirm('Un examen blanc est déjà en cours. Le remplacer ?')) return; startExam(list, mx.min); } else { startQuiz(list); window.scrollTo(0, 0); } };
+  return [h('div', {class: 'sec'}, back, h('h1', null, 'S\'entraîner sur plusieurs cours')), examCard(),
+    h('div', {class: 'card'}, h('div', {class: 'row', role: 'group', 'aria-label': 'Type de séance'}, mode(false, 'Révision'), mode(true, 'Examen blanc')),
+      h('p', {class: 'muted'}, mx.exam ? 'Chrono et note sur 20. La correction arrive à la fin, comme au partiel.' : 'Les questions des cours choisis, mélangées. La correction s\'affiche après chaque réponse.'),
+      num('mxn', 'Nombre de questions', [10, 20, 30, 40, 60], mx.n, v => { mx.n = v; mx.min = v; }, ''),
+      mx.exam ? num('mxm', 'Durée', [10, 15, 20, 30, 40, 45, 60, 90, 120], mx.min, v => mx.min = v, ' minutes') : null),
+    h('div', {class: 'card'}, h('h2', null, 'Cours à mélanger'), groups.map(([m, list]) => { const full = list.every(c => mx.sel.has(c.id));
+      return h('div', null, h('div', {class: 'row', style: 'justify-content:space-between;min-height:44px'}, h('h3', null, m), list.length > 1 ? h('button', {class: 'btn ghost', onclick: () => { list.forEach(c => full ? mx.sel.delete(c.id) : mx.sel.add(c.id)); render(); }}, full ? 'Tout décocher' : 'Tout cocher') : null),
+        list.map(c => h('label', {class: 'ck'}, h('input', {type: 'checkbox', id: 'ck-' + c.id, checked: mx.sel.has(c.id), onchange: e => { e.target.checked ? mx.sel.add(c.id) : mx.sel.delete(c.id); render(); }}), h('span', null, c.title), h('span', {class: 'small muted'}, askable(analysis(c)).length + ' q.')))); }),
+      h('button', {class: 'btn primary', disabled: !sel.length, onclick: start}, !sel.length ? 'Choisis au moins un cours' : `Commencer : ${plural(Math.min(mx.n, dispo), 'question')}, ${sel.length} cours`))].filter(Boolean);
+}
 function quizRun(c, A){
   if(S.i >= S.list.length){
     const ok = S.res.filter(Boolean).length; const miss = S.list.filter((_, k) => S.res[k] === false);
-    const card = endCard('Séance terminée', ok, S.list.length, gained(q => zstate(q.z)), miss.length ? () => startQuiz(shuffle(miss.map(q => makeQuestion(A, q.z, q.form === 'typed' ? 'typed' : 'qcm') || q))) : null);
+    const card = endCard('Séance terminée', ok, S.list.length, gained(q => zstate(q.z)), miss.length ? () => startQuiz(redo(miss, A)) : null);
     if(miss.length) card.append(h('div', {class: 'err-list', style: 'text-align:left;width:100%'}, h('h3', null, 'À retenir'), miss.map(q => h('div', {class: 'err'}, h('span', null, q.z.pre + q.z.cut, h('mark', {class: 'q'}, q.z.ans), q.z.post)))));
     return card;
   }
@@ -1224,7 +1427,7 @@ function quizRun(c, A){
   return h('div', {class: 'wrap', style: 'gap:14px'}, card, quitBtn());
 }
 document.addEventListener('keydown', e => {
-  if(!S || S.type !== 'quiz' || S.ans !== null || e.target.tagName === 'INPUT') return;
+  if(!S || !(S.type === 'quiz' ? S.ans === null : S.type === 'exam' && !S.done) || e.target.tagName === 'INPUT') return;
   const b = document.querySelector('.opt[data-k="' + (+e.key - 1) + '"]'); if(b) b.click();
 });
 
@@ -1232,9 +1435,11 @@ document.addEventListener('keydown', e => {
 function softRender(){ const a = document.activeElement; if(!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName))) render(); }
 function render(){
   const r = route();
+  // L'adresse a déjà changé mais la séance d'avant n'est pas encore refermée : ne pas l'afficher sur la mauvaise page.
+  if(S && (r.view === 'mix' ? S.type === 'cards' : S.type === 'exam')) S = null;
   const act = document.activeElement && document.activeElement.id;
-  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : courseView(r)));
-  if(act === 'ttl' || act === 'txt' || act === 'srch'){ const el = document.getElementById(act); if(el){ el.focus(); if(act === 'srch'){ const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(e){} } } }
+  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : r.view === 'mix' ? mixView() : courseView(r)));
+  if(act === 'ttl' || act === 'txt' || act === 'srch' || /^ck-/.test(act)){ const el = document.getElementById(act); if(el){ el.focus(); if(act === 'srch'){ const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(e){} } } }
 }
 store(); // remet les deux copies à l'identique (l'une a pu être effacée)
 render();
