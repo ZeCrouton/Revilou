@@ -36,7 +36,7 @@ h1{font-size:1.9rem;font-weight:700} h2{font-size:1.25rem} h3{font-size:1.05rem}
 p{margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:6;background:var(--bg);padding:8px 0}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:1.5rem;color:var(--ink);text-decoration:none;background:none;border:0;padding:0;cursor:pointer}
 .brand svg{width:34px;height:34px;flex:none}
 .muted{color:var(--muted)} .small{font-size:.875rem}
@@ -51,9 +51,10 @@ button,input,textarea,select{font:inherit;color:inherit}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .chip{display:inline-block;font-size:.78rem;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--accent)}
 .chip.warn{background:var(--warn-soft);color:var(--warn)}
-.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line)} /* sur deux lignes si besoin : aucun onglet caché hors de l'écran */
-.tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap;min-height:44px}
-.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} /* trois par ligne : jamais d'onglet caché, deux rangées bien équilibrées */
+.tab{background:var(--surface);border:1.5px solid var(--line);border-radius:99px;padding:10px 6px;font-weight:600;color:var(--muted);cursor:pointer;min-height:44px;text-align:center}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.focus{margin:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .field{display:flex;flex-direction:column;gap:6px}
 label{font-weight:600;font-size:.9rem}
 input[type=text],textarea,select{width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px}
@@ -125,7 +126,9 @@ details summary{cursor:pointer;font-weight:600}
 .key:first-child{margin-left:0}
 .pc{background:none;border:0;border-top:1px solid var(--line);text-align:left;color:inherit;cursor:pointer;width:100%;font:inherit}
 .pc:hover strong{color:var(--accent)}
-@media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn:active:not([disabled]),.course:active,.opt:active:not([disabled]),.flash:active,.tab:active,.mat:active{transform:scale(.98)}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}.btn,.course,.opt,.flash,.tab,.mat{transition:transform .12s,background-color .15s,border-color .15s}}
 </style>
 
 <div class="wrap" id="app"></div>
@@ -839,7 +842,7 @@ function homeView(){
   }
   // Partage, sauvegardes et mention de l'IA : utiles, mais pas tous les jours. Une ligne qui dit l'essentiel, le détail derrière.
   const code = syncCode(), wait = /attente/.test(syncInfo), sp = syncPanel(), bp = backupPanel(); sp.className = bp.className = 'sub';
-  frag.push(h('details', {class: 'card foot', open: footOpen || (code && wait), ontoggle: e => footOpen = e.target.open},
+  frag.push(h('details', {class: 'card foot', open: !!(footOpen || (code && wait)), ontoggle: e => footOpen = e.target.open},
     h('summary', null, code ? (wait ? 'Partage en attente de réseau' : 'Partagé avec tes appareils · sauvegardé chaque jour') : 'Partage entre appareils et sauvegardes'),
     sp, bp,
     h('p', {class: 'small muted sub'}, 'Une IA (Gemini, de Google) lit tes cours pour préparer les questions : le texte des cours lui est envoyé. Sans réseau, Revilou les fabrique avec des règles, plus maladroites. Dans tous les cas, vérifie dans ton cours en cas de doute.')));
@@ -994,6 +997,7 @@ function courseView(r){
   let body;
   if(S) body = S.type === 'cards' ? cardsRun(c, A) : quizRun(c, A);
   else body = ({fiche: ficheTab, cartes: cartesTab, qcm: qcmTab, trous: trousTab, erreurs: erreursTab, texte: texteTab}[r.tab] || ficheTab)(c, A);
+  if(S) return [h('p', {class: 'small muted focus'}, c.title), body]; // séance en cours : on ne garde que l'exercice, tout tient à l'écran
   return [head, nav, body];
 }
 function aiLine(c){
