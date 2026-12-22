@@ -130,6 +130,10 @@ details summary{cursor:pointer;font-weight:600}
 .hls h3{margin-top:8px}
 .ph{background:none;border:0;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;line-height:1.5;min-height:44px}
 .ph[aria-pressed=true]{background:var(--mark)}
+.sub>:not(summary):not(:first-child){margin-top:12px}.sub>h3:not(:first-child){margin-top:20px}.sub .field h3{margin-top:8px}
+.scode{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.1rem;font-weight:700;line-height:1.6;letter-spacing:.02em;background:var(--bg);border:1.5px dashed var(--accent);border-radius:16px;padding:12px 14px;margin:8px 0;text-align:center;user-select:all;-webkit-user-select:all}
+.steps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:12px}.steps li::marker{font-weight:700;color:var(--accent)}
+.addr{overflow-wrap:anywhere}#partage{scroll-margin-top:84px}
 .play{position:sticky;top:70px;z-index:5}
 .play .row{gap:6px}.play .btn{padding-inline:12px}
 .play .now{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -990,20 +994,30 @@ function backupPanel(){
       h('button', {class: 'btn', onclick: () => file.click()}, 'Ouvrir une copie'), file));
   return card;
 }
+let sy = {open: false, busy: false, v: ''}; // panneau Partage : ouvert ou non (gardé d'un rendu à l'autre), création en cours, code en cours de saisie
 function syncPanel(){
-  const code = syncCode();
-  const card = h('details', {class: 'card', open: !!code && /attente/.test(syncInfo)}, h('summary', null, code ? 'Partage entre tes appareils : activé' : 'Retrouver tes cours sur tes autres appareils'));
+  const code = syncCode(), wait = /attente/.test(syncInfo);
+  const card = h('details', {class: 'card', id: 'partage', open: sy.open || (!!code && wait), ontoggle: e => sy.open = e.target.open}, h('summary', null, code ? 'Partage entre tes appareils : activé' : 'Retrouver tes cours sur tes autres appareils'));
   if(code){
-    const box = h('input', {type: 'text', id: 'scode', readonly: true, value: fmtCode(code), 'aria-label': 'Code de partage'});
-    card.append(h('p', {class: 'small muted'}, 'Tes cours, leurs questions et tes progrès se copient tout seuls sur tes appareils qui ont ce code. ' + syncInfo),
-      h('p', {class: 'small'}, 'Code à saisir sur tes autres appareils. Note-le quelque part (dans Notes, par exemple) et garde-le pour toi : il donne accès à tes cours, et si un appareil perd ses données, il suffit de le recoller pour tout récupérer.'), box,
+    const txt = fmtCode(code), box = h('p', {class: 'scode', id: 'scode'}, txt);
+    const copy = async () => { try{ await navigator.clipboard.writeText(txt); toast('Code copié.'); }catch(e){ getSelection().selectAllChildren(box); toast('Code sélectionné : copie-le à la main.'); } };
+    card.append(h('div', {class: 'fb ' + (wait ? 'ko' : 'ok')}, wait ? h('span', null, h('strong', null, 'Pas encore envoyé. '), 'Il faut internet pour que ton autre appareil trouve ce code. Revilou réessaie tout seul.')
+        : h('span', null, h('strong', null, 'Cet appareil est partagé. '), syncInfo)),
+      h('h3', null, 'Pour ajouter un autre appareil'),
+      h('ol', {class: 'steps'},
+        h('li', null, 'Envoie-toi ce code, par message ou par mail :', box,
+          h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: copy}, 'Copier le code'),
+            navigator.share ? h('button', {class: 'btn', onclick: () => navigator.share({text: txt}).catch(() => {})}, 'Envoyer…') : null)),
+        h('li', null, 'Sur l\'autre appareil, ouvre Revilou à cette adresse : ', h('strong', {class: 'addr'}, location.host + location.pathname.replace(/index\.html$/, ''))),
+        h('li', null, 'Tout en bas de l\'accueil, ouvre « Partage entre appareils et sauvegardes », puis « Retrouver tes cours sur tes autres appareils ».'),
+        h('li', null, 'Colle le code et touche « Rejoindre ». Tes cours arrivent, et tout se met à jour tout seul ensuite.')),
+      h('p', {class: 'small muted'}, 'Garde ce code pour toi : il donne accès à tes cours. Note-le aussi quelque part : si un appareil perd ses données, il permet de tout récupérer.'),
       h('div', {class: 'row'},
-        h('button', {class: 'btn', onclick: async () => { box.select(); try{ await navigator.clipboard.writeText(fmtCode(code)); toast('Code copié.'); }catch(e){ toast('Sélectionné : copie-le à la main.'); } }}, 'Copier le code'),
         h('button', {class: 'btn', onclick: async () => { await syncNow(); toast(syncInfo); render(); }}, 'Partager maintenant'),
-        h('button', {class: 'btn ghost', onclick: () => { try{ localStorage.removeItem(SYNC); }catch(e){} syncInfo = ''; toast('Partage arrêté sur cet appareil. Tes cours restent ici.'); render(); }}, 'Arrêter sur cet appareil')));
+        h('button', {class: 'btn ghost', onclick: () => { if(!confirm('Arrêter le partage sur cet appareil ? Tes cours restent ici, mais il faudra le code pour le réactiver : note-le avant.')) return; try{ localStorage.removeItem(SYNC); }catch(e){} syncInfo = ''; toast('Partage arrêté sur cet appareil. Tes cours restent ici.'); render(); }}, 'Arrêter sur cet appareil')));
     return card;
   }
-  const inp = h('input', {type: 'text', id: 'jcode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'xxxx-xxxx-xxxx-…', 'aria-label': 'Code de partage reçu'});
+  const inp = h('input', {type: 'text', id: 'jcode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'xxxx-xxxx-xxxx-…', value: sy.v, oninput: e => sy.v = e.target.value});
   const join = async (v, known) => {
     // Rejoindre : le code doit déjà exister sur le serveur. Sinon (faute de frappe), on refuserait d'ouvrir un espace vide à part.
     if(known){ let r; try{ r = await fetch(AI_URL + '/sync', {headers: {'x-sync': v}, cache: 'no-store'}); }catch(e){ toast('Pas de connexion à internet : réessaie quand tu en as.'); return; }
@@ -1011,15 +1025,21 @@ function syncPanel(){
       if(!r.ok){ toast('Le serveur ne répond pas : réessaie dans un moment.'); return; } }
     try{ localStorage.setItem(SYNC, v); }catch(e){ toast('Impossible d\'enregistrer le code sur cet appareil.'); return; }
     const before = DB.courses.filter(c => !c.example).length;
+    footOpen = sy.open = true; sy.v = ''; // le code et la suite à faire restent sous les yeux
     await syncNow(); const got = DB.courses.filter(c => !c.example).length - before;
-    toast(/attente/.test(syncInfo) ? syncInfo : known ? `Partage activé : ${got} cours récupéré${got > 1 ? 's' : ''} de ton autre appareil.` : 'Partage activé. Saisis ce code sur tes autres appareils.'); render(); DB.courses.filter(aiTodo).forEach(aiQueue); };
-  card.append(h('p', {class: 'small muted'}, 'Tes cours sont copiés sur le serveur de Revilou (Cloudflare) et retrouvés sur tes autres appareils grâce à un code secret. À faire une seule fois par appareil.'),
-    h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => join(newCode())}, 'Premier appareil : créer un code')),
-    h('div', {class: 'field'}, h('label', {for: 'jcode'}, 'Autre appareil : colle le code reçu'), inp),
+    toast(/attente/.test(syncInfo) ? syncInfo : known ? `Partage activé : ${got} cours récupéré${got > 1 ? 's' : ''} de ton autre appareil.` : 'Ton code est prêt. Suis les étapes pour ajouter ton autre appareil.'); render();
+    const el = !known && document.getElementById('partage'); if(el) el.scrollIntoView(); DB.courses.filter(aiTodo).forEach(aiQueue); };
+  const go1 = async (...a) => { if(sy.busy) return; sy.busy = true; render(); try{ await join(...a); }finally{ sy.busy = false; render(); } };
+  card.append(h('p', null, 'Un code secret relie tes appareils : tes cours et tes progrès sont alors les mêmes partout.'),
+    h('h3', null, 'C\'est ton premier appareil ?'),
+    h('p', {class: 'small muted'}, 'Crée le code ici, sur l\'appareil où se trouvent tes cours.'),
+    h('div', {class: 'row'}, h('button', {class: 'btn primary', disabled: sy.busy, onclick: () => go1(newCode())}, sy.busy ? 'Un instant…' : 'Créer mon code')),
+    h('div', {class: 'field'}, h('h3', null, 'Tu as déjà un code ?'), h('label', {for: 'jcode'}, 'Colle ici le code créé sur ton autre appareil'), inp),
     h('div', {class: 'row'}, h('button', {class: 'btn', onclick: () => {
       const v = inp.value.toLowerCase().split('').filter(ch => ALPHA.includes(ch)).join('');
       if(v.length !== 26){ toast('Ce code n\'est pas complet : il compte 26 lettres et chiffres.'); return; }
-      join(v, true); }}, 'Rejoindre')));
+      go1(v, true); }, disabled: sy.busy}, 'Rejoindre')),
+    h('p', {class: 'small muted'}, 'Tes cours sont copiés sur le serveur de Revilou (Cloudflare). Seul ton code permet de les retrouver.'));
   return card;
 }
 
