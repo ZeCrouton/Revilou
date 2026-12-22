@@ -351,9 +351,9 @@ const AN = new Map();
 function analysis(c){
   const key = c.id + ':' + c.text.length + ':' + hash(c.text.slice(0, 200)) + ':' + (c.ai ? c.ai.at : '');
   let A = AN.get(key); if(!A){ A = c.ai ? fromAI(c.ai.data) : analyze(c.text); AN.set(key, A); }
-  if(!(c.hl && c.hl.length)) return A;
-  const k2 = c.hl.join('|'); // les passages surlignés ajoutent leurs cartes, sans toucher au reste
-  if(!A.hlA || A.hlK !== k2){ A.hlK = k2; A.hlA = {...A, cards: [...c.hl.map(hlCard), ...A.cards]}; }
+  const mark = c.hl || [], bad = c.bad || []; if(!mark.length && !bad.length) return A;
+  const k2 = mark.join('|') + '§' + bad.join(); // passages surlignés : des cartes en plus ; questions signalées : en moins
+  if(!A.hlA || A.hlK !== k2){ const ok = x => !bad.includes(x.id); A.hlK = k2; A.hlA = {...A, clozes: A.clozes.filter(ok), cards: [...mark.map(hlCard), ...A.cards.filter(ok)]}; }
   return A.hlA;
 }
 // Un passage surligné devient une carte : on cache sa valeur chiffrée, sinon la fin de la phrase.
@@ -1239,7 +1239,9 @@ function texteTab(c, A){
         if(changed){ delete c.ai; c.by = DEV; if(c.hl){ const ok = new Set(phrases(c.text).map(x => x.t)); c.hl = c.hl.filter(t => ok.has(t)); } aiQueue(c); } save(); toast(changed ? 'Cours enregistré : l\'IA refait les questions.' : 'Titre enregistré.'); render(); }}, 'Enregistrer les modifications'),
       confirmDel
         ? [h('button', {class: 'btn bad', onclick: () => { DB.courses = DB.courses.filter(x => x.id !== c.id); (DB.deleted = DB.deleted || {})[c.id] = Date.now(); save(); confirmDel = false; go('#'); }}, 'Confirmer la suppression'), h('button', {class: 'btn ghost', onclick: () => { confirmDel = false; render(); }}, 'Annuler')]
-        : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours'))));
+        : h('button', {class: 'btn', onclick: () => { confirmDel = true; render(); }}, 'Supprimer le cours'))),
+    c.bad && c.bad.length ? h('div', {class: 'card'}, h('h2', null, 'Questions retirées'), h('p', {class: 'muted'}, `${plural(c.bad.length, 'question')} que tu as signalée${c.bad.length > 1 ? 's' : ''} fausse${c.bad.length > 1 ? 's' : ''} ou mal posée${c.bad.length > 1 ? 's' : ''}.`),
+      h('div', {class: 'row'}, h('button', {class: 'btn', onclick: () => { delete c.bad; c.u = Date.now(); save(); toast('Questions remises.'); render(); }}, 'Les remettre'))) : null);
 }
 function hlPanel(c){
   const list = phrases(c.text); if(!list.some(x => x.t)) return null;
@@ -1257,6 +1259,16 @@ function hlPanel(c){
 }
 
 /* ---------- Séances ---------- */
+// Question fausse ou mal tournée : retirée du cours (sur tous ses appareils) et de la séance, sans compter dans le score.
+// L'identifiant vient du texte de la question : si l'IA la refait à l'identique, elle reste retirée.
+function dropBtn(c, id, k){
+  return c ? h('button', {class: 'btn ghost small', onclick: () => {
+    c.bad = [...new Set([...(c.bad || []), id])]; c.u = Date.now(); save();
+    ['list', 'was', 'res', 'given'].forEach(f => S[f] && S[f].splice(k, 1));
+    if(S.type !== 'exam'){ S.ans = null; S.sel = null; S.flip = false; }
+    if(!S.list.length) S = null;
+    toast('Question retirée, elle ne reviendra plus. Pour la remettre : onglet « Modifier » du cours.'); render(); }}, 'Question fausse ou mal posée ? La retirer') : null;
+}
 // was : l'état de chaque élément au début, pour dire à la fin ce qui vient de passer en « maîtrisé ».
 function startCards(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'cards', list, i: 0, flip: false, res: [], was: list.map(cstate)}; render(); }
 function startQuiz(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'quiz', list, i: 0, ans: null, res: [], was: list.map(q => zstate(q.z))}; render(); }
@@ -1283,7 +1295,7 @@ function cardsRun(c, A){
       h('span', {class: 'chip'}, card.hl ? 'Surligné : complète' : {term: 'Notion', qa: 'Question'}[card.type] || 'Valeur à retenir'), S.flip ? back : front,
       h('span', {class: 'small muted'}, S.flip ? 'Touche pour revenir' : 'Touche pour retourner')),
     S.flip ? h('div', {class: 'row', style: 'justify-content:center'}, h('button', {class: 'btn bad', onclick: () => answer(false)}, 'À revoir'), h('button', {class: 'btn good', onclick: () => answer(true)}, 'Je savais')) : null,
-    quitBtn());
+    S.flip && !card.hl ? dropBtn(c, card.id, S.i) : null, quitBtn());
 }
 // Reposer des questions ratées : chacune avec le vocabulaire de son propre cours (q.cid, séance sur plusieurs cours).
 function redo(list, A){
@@ -1343,7 +1355,8 @@ function examRun(){
       miss.length ? h('div', {class: 'card'}, h('h2', null, 'Correction'), h('div', {class: 'err-list'}, S.list.map((q, k) => S.res[k] ? null : h('div', {class: 'err'},
         h('strong', null, q.form === 'vf' ? 'Vrai ou faux : ' + q.statement : q.prompt || q.z.pre + '………' + q.z.post),
         h('span', {class: 'small muted'}, 'Ta réponse : ' + say(q, S.given[k])), h('span', null, 'Réponse juste : ', h('mark', {class: 'q'}, right(q))),
-        q.note ? h('span', {class: 'small'}, q.note) : q.form === 'vf' && !q.truth ? h('span', {class: 'small'}, q.expl.pre + q.expl.ans + q.expl.post) : null)))) : null].filter(Boolean);
+        q.note ? h('span', {class: 'small'}, q.note) : q.form === 'vf' && !q.truth ? h('span', {class: 'small'}, q.expl.pre + q.expl.ans + q.expl.post) : null,
+        dropBtn(DB.courses.find(x => x.id === q.cid), q.z.id, k))))) : null].filter(Boolean);
   }
   const q = S.list[S.i], g = S.given[S.i], left = S.end - Date.now(), blank = S.given.filter(exVoid).length;
   const set = v => { S.given[S.i] = v; exKeep(S); render(); }, to = k => { S.i = k; exKeep(S); render(); window.scrollTo(0, 0); };
@@ -1424,7 +1437,7 @@ function quizRun(c, A){
       h('button', {class: 'btn primary', id: 'next', onclick: next}, S.i + 1 >= S.list.length ? 'Voir le résultat' : 'Question suivante'));
     setTimeout(() => { const b = document.getElementById('next'); b && b.focus(); }, 0);
   }
-  return h('div', {class: 'wrap', style: 'gap:14px'}, card, quitBtn());
+  return h('div', {class: 'wrap', style: 'gap:14px'}, card, done ? dropBtn(c || DB.courses.find(x => x.id === q.cid), q.z.id, S.i) : null, quitBtn());
 }
 document.addEventListener('keydown', e => {
   if(!S || !(S.type === 'quiz' ? S.ans === null : S.type === 'exam' && !S.done) || e.target.tagName === 'INPUT') return;
