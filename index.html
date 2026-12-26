@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* Direction Sauge : fond vert sauge, cartes arrondies et douces, titres Lora, violet pour l'action. */
-:root{
+:root,[data-pal]{
   --bg:#E4EDE3; --surface:#F7FAF6; --ink:#1F3D2F; --muted:#4E6A5B; --line:#C3D6C4;
   --accent:#5B3F96; --on-accent:#FFFFFF; --soft:#D3E2D2;
   --good:#1F6B3F; --good-soft:#BFDDBE; --bad:#A63A32; --bad-soft:#F6DAD6; --mark:#F3E3A0; --warn:#6B4E00; --warn-soft:#F3E3A0;
@@ -18,14 +18,22 @@
   --font-display:Lora,Georgia,'Times New Roman',serif;
   --r:26px; --shadow:0 8px 24px rgba(31,61,47,.08);
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#13211A; --surface:#1B2D23; --ink:#E4EFE5; --muted:#9DB8A7; --line:#2E4A3A;
-  --accent:#B9A0F0; --on-accent:#1B0F3A; --soft:#27402F;
-  --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --warn:#F2DC8C; --warn-soft:#4A4116; --shadow:none; color-scheme:dark}}
-:root[data-theme="dark"]{
+[data-pal][data-theme="dark"]{
   --bg:#13211A; --surface:#1B2D23; --ink:#E4EFE5; --muted:#9DB8A7; --line:#2E4A3A;
   --accent:#B9A0F0; --on-accent:#1B0F3A; --soft:#27402F;
   --good:#8ED69B; --good-soft:#23432C; --bad:#F2918A; --bad-soft:#44221F; --mark:#5A4F1A; --warn:#F2DC8C; --warn-soft:#4A4116; --shadow:none; color-scheme:dark}
+/* Autres thèmes (Réglages) : seules les couleurs de base changent, juste et faux gardent les leurs. */
+[data-pal="ocean"]{--bg:#DFEBF2; --surface:#F6FAFD; --ink:#16324A; --muted:#48657B; --line:#BCD2E0; --accent:#0B5E8A; --on-accent:#FFFFFF; --soft:#CFE2EE;}
+[data-pal="ocean"][data-theme="dark"]{--bg:#0F1D29; --surface:#172A39; --ink:#E2EEF6; --muted:#9BB6C8; --line:#2A4458; --accent:#7CC4EE; --on-accent:#06283B; --soft:#203A4D;}
+[data-pal="lavande"]{--bg:#EAE6F4; --surface:#FAF8FD; --ink:#2E2547; --muted:#62587E; --line:#D0C8E4; --accent:#6A3FA0; --on-accent:#FFFFFF; --soft:#DDD5EE;}
+[data-pal="lavande"][data-theme="dark"]{--bg:#1A1626; --surface:#262036; --ink:#ECE7F7; --muted:#B3A9CC; --line:#40365A; --accent:#C7A8F5; --on-accent:#24113F; --soft:#352C4C;}
+[data-pal="abricot"]{--bg:#FBEADD; --surface:#FFFAF5; --ink:#4A2A17; --muted:#7A563F; --line:#EBCDB6; --accent:#A3440E; --on-accent:#FFFFFF; --soft:#F6DAC4;}
+[data-pal="abricot"][data-theme="dark"]{--bg:#221710; --surface:#33231A; --ink:#F8EADF; --muted:#CFB09B; --line:#553C2D; --accent:#F5A66D; --on-accent:#3A1802; --soft:#483124;}
+[data-pal="framboise"]{--bg:#F9E4EA; --surface:#FFF8FA; --ink:#471B2B; --muted:#7D4E5E; --line:#EBC5D0; --accent:#A81E50; --on-accent:#FFFFFF; --soft:#F3D2DC;}
+[data-pal="framboise"][data-theme="dark"]{--bg:#231219; --surface:#341C26; --ink:#F9E6EC; --muted:#D0A5B3; --line:#573141; --accent:#F792B2; --on-accent:#410A20; --soft:#482735;}
+[data-pal="ardoise"]{--bg:#E7E9EC; --surface:#FAFBFC; --ink:#20262E; --muted:#56606C; --line:#CBD1D8; --accent:#2F4A6D; --on-accent:#FFFFFF; --soft:#D9DEE4;}
+[data-pal="ardoise"][data-theme="dark"]{--bg:#14171B; --surface:#1F242A; --ink:#E8EBEF; --muted:#A5AEB9; --line:#38404A; --accent:#A9C3E6; --on-accent:#10233C; --soft:#2D343C;}
+[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
 html,body{overscroll-behavior-y:contain}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55;
@@ -84,7 +92,7 @@ strong.t{color:var(--accent);font-weight:700}
 .qtext{font-family:var(--font-display);font-weight:600;font-size:1.3rem;line-height:1.5}
 .blank{display:inline-block;min-width:5em;border-bottom:2px solid var(--accent);margin:0 .2em;height:1.1em;vertical-align:text-bottom}
 .opts{display:flex;flex-direction:column;gap:8px}
-.opt{text-align:left;background:var(--bg);border:2px solid var(--line);border-radius:99px;padding:12px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:52px}
+.opt{text-align:left;background:var(--bg);border:2px solid var(--line);border-radius:26px;padding:12px 18px;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:52px}
 .opt:hover:not([disabled]){border-color:var(--accent)}
 .opt kbd{font:inherit;font-size:.78rem;font-weight:700;color:var(--ink);border:2px solid var(--accent);border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .opt.right{background:var(--good-soft);border-color:var(--ink);font-weight:700}
@@ -93,6 +101,16 @@ strong.t{color:var(--accent);font-weight:700}
 .opt[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
 .opt[aria-pressed=true] kbd{background:var(--accent);color:var(--on-accent)}
 .opt.missed{border-color:var(--ink);border-style:dashed}
+div.opt{cursor:default;align-items:flex-start}
+.opt.calm{border-color:transparent}
+.opt .tag{display:block;font-size:.78rem;font-weight:700}
+.opt .why{display:block;font-size:.875rem;font-weight:400}
+.nav{flex-wrap:nowrap;gap:8px}.nav .btn{white-space:nowrap}.gear{padding:10px 11px;flex:none}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.theme{background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:20px;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:10px;font-weight:600;text-align:left}
+.theme[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pv{display:flex;flex-direction:column;gap:6px;background:var(--surface);border-radius:12px;padding:10px}
+.pv i{display:block;height:8px;border-radius:9px;background:var(--ink);width:70%}.pv i:nth-child(2){background:var(--soft);width:100%}.pv i:nth-child(3){background:var(--accent);height:16px;width:55%}
 .fb{border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .fb.ok{background:var(--good-soft);border:0}
 .fb.ko{background:var(--bad-soft);border:0}
@@ -152,6 +170,17 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}.btn,.course,.opt,.flash,.tab,.mat{transition:transform .12s,background-color .15s,border-color .15s}}
 </style>
 
+<script>
+// Thème choisi, appliqué avant l'affichage pour éviter un flash de couleurs.
+window.revLook = (() => {
+  const K = 'revilou-look', dark = matchMedia('(prefers-color-scheme:dark)'), root = document.documentElement, L = {pal: 'sauge', mode: 'auto'};
+  try{ const o = JSON.parse(localStorage.getItem(K)) || {}; if(/^(sauge|ocean|lavande|abricot|framboise|ardoise)$/.test(o.pal)) L.pal = o.pal; if(/^(auto|light|dark)$/.test(o.mode)) L.mode = o.mode; }catch(e){}
+  L.apply = () => { root.dataset.pal = L.pal; root.dataset.theme = L.mode === 'auto' ? (dark.matches ? 'dark' : 'light') : L.mode;
+    const m = document.querySelector('meta[name=theme-color]'); if(m) m.content = getComputedStyle(root).getPropertyValue('--bg').trim(); };
+  L.set = o => { Object.assign(L, o); try{ localStorage.setItem(K, JSON.stringify({pal: L.pal, mode: L.mode})); }catch(e){} L.apply(); };
+  dark.addEventListener('change', () => { L.apply(); }); L.apply(); return L;
+})();
+</script>
 <div class="wrap" id="app"></div>
 
 <script>
@@ -452,35 +481,54 @@ const AI_URL = 'https://revilou-ia.nvz-photos.workers.dev';
 // Les 2.5 sont fermés aux nouveaux comptes (404, décembre 2026).
 const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-flash-latest', 'gemini-3.8-flash'];
 const AI_PAUSES = [0, 15000, 45000]; // 3 tours : les pics de charge de Gemini durent souvent moins d'une minute
-// shortcut: nombre de questions fixe, quelle que soit la longueur du cours ; à moduler si les gros cours manquent de questions.
-const AI_PROMPT = `Tu es un formateur en IFSI (institut de formation en soins infirmiers). Voici le texte brut d'un cours, souvent extrait d'un PDF de diapositives.
+// Consignes calées sur des sujets d'IFSI de 2e année (dont Marseille-Capelette, avril 2020) : 5 propositions courtes,
+// notions de base, nombre de réponses justes non annoncé, pièges rares et lisibles.
+const P_ROLE = `Tu es un formateur en IFSI (institut de formation en soins infirmiers) rattaché à Aix-Marseille Université. Tu prépares une étudiante de 2e année (semestres 3 et 4) à ses examens. Voici le texte brut d'un cours, souvent extrait d'un PDF de diapositives.
 Le texte peut contenir du bruit : numéros de page, nom de l'enseignant répété en pied de page, bibliographie, URL, fragments coupés. Ignore tout ce bruit.
 
-Produis du matériel de révision en français, fidèle au cours, sans rien inventer :
-- "fiche" : les notions clés, regroupées par partie, en phrases courtes et complètes.
-- "cartes" : flashcards question/réponse sur les notions, définitions, valeurs, dates, personnes importantes.
-- "qcm" : questions à 4 choix. Les mauvaises réponses doivent être plausibles et du même type que la bonne (une date contre des dates, une personne contre des personnes). Une seule bonne réponse. Explication courte tirée du cours.
-- "qcmMulti" : questions à 4 ou 5 choix où une OU PLUSIEURS réponses sont justes (varie : parfois une seule, souvent deux ou trois). "bonnes" liste les indices des réponses justes. La question ne doit pas dire combien de réponses sont justes. Explication courte tirée du cours.
-- "vraiFaux" : affirmations, dont environ la moitié fausses ; une affirmation fausse doit être corrigée dans l'explication.
-- "trous" : phrases du cours où l'on cache un mot ou une expression clé (jamais un mot banal, jamais un numéro de page). Mets le trou sous la forme "___".
-
-Chaque question doit avoir du sens seule, sans voir la diapositive. Ne pose jamais de question sur la bibliographie, les références d'ouvrages, les URL ou les numéros de page.
-Vise environ 15 cartes, 15 QCM, 10 QCM à plusieurs réponses, 10 vrai/faux, 10 trous.
-
-COURS :
+QUOI DEMANDER. D'abord les bases qu'une étudiante doit savoir le jour de l'examen : définition, rôle ou mécanisme principal, causes et facteurs de risque courants, signes cliniques typiques, examens de référence, grands traitements, effets indésirables majeurs, complications, surveillance et rôle infirmier.
+- Au moins 7 questions sur 10 portent sur ces bases ; les autres demandent de comprendre ou d'appliquer (relier un signe à sa cause, une conduite à une situation courante).
+- Couvre toutes les grandes parties du cours avant d'entrer dans les détails d'une seule.
+- Ne demande jamais un détail secondaire : pourcentage, date, nom d'auteur, chiffre épidémiologique, exception rare, exemple cité en passant. Une valeur chiffrée seulement si l'infirmière doit la connaître par cœur (norme, seuil d'alerte, délai, dose de référence).
+- Reste fidèle au cours, sans rien inventer.
 `;
+const P_QCM = `- "qcm5" : des QCM au format de l'examen. Un énoncé court et direct (« Parmi les signes de…, on retrouve : », « Concernant… : », « … peut être responsable de : ») et EXACTEMENT 5 propositions, sans lettre devant.
+  * Une ou plusieurs propositions justes : le plus souvent 2 ou 3, parfois 1 ou 4, exceptionnellement 5, jamais 0. L'énoncé ne dit pas combien.
+  * Propositions courtes (1 à 12 mots), de longueur et de style semblables : la bonne ne doit pas se repérer à sa longueur ou à sa précision.
+  * Chacune se juge seule, vraie ou fausse sans discussion d'après le cours. Si une proposition est discutable, remplace-la.
+  * Les propositions fausses sont des erreurs qu'une étudiante pourrait vraiment faire ; une ou deux peuvent être nettement fausses pour qui a appris son cours.
+  * Pièges : dans une question sur trois environ, UNE proposition, pas plus, demande une lecture attentive. Le piège doit vérifier une notion utile, jamais jouer sur l'orthographe, la ponctuation ou une double négation. Varie les procédés : deux notions voisines échangées (hypo et hyper, artère et veine, signe précoce et signe tardif), cause prise pour une conséquence, information exacte mais qui concerne une autre maladie ou un autre médicament, étape au mauvais moment, énoncé vrai rendu faux par une restriction.
+    Exemple de restriction : si un cathéter peut se poser dans une veine ou dans une artère, « Dans une veine » est juste et « Uniquement dans une veine » est faux.
+  * Les mots absolus (uniquement, toujours, jamais, systématiquement) ne doivent pas devenir un indice : pas plus d'une question sur six, et quelquefois dans une proposition juste quand le cours le dit.
+  * Jamais « toutes les réponses », « aucune des réponses », ni de renvoi à une autre proposition : l'ordre est mélangé à l'affichage.
+  * "pourquoi" : pour chaque proposition, une phrase de 15 mots au plus qui dit pourquoi elle est juste, ou ce qui est faux et ce qu'il fallait retenir.
+- "vraiFaux" : affirmations simples sur les bases, dont environ la moitié fausses ; une affirmation fausse est corrigée dans l'explication.`;
+const P_REST = `- "fiche" : les notions clés, regroupées par partie, en phrases courtes et complètes.
+- "cartes" : flashcards question/réponse sur les notions et définitions de base. Une seule chose par carte, réponse courte.
+- "trous" : phrases du cours où l'on cache un mot ou une expression clé (jamais un mot banal, jamais un numéro de page). Mets le trou sous la forme "___".`;
+// only : on ne refait que les QCM et vrai/faux (cours préparé avant le format à 5 propositions). part : le cours est envoyé en n morceaux (secours Groq).
+function aiPrompt(c, text, only, part){
+  const lim = (a, x, b) => Math.max(a, Math.min(b, Math.round(x)));
+  const q = part ? (only ? 7 : 5) : lim(15, text.length / 600, 30), k = part ? 5 : lim(12, text.length / 900, 25), p = part ? 2 : 10;
+  return P_ROLE + '\nProduis, en français :\n' + (only ? '' : P_REST + '\n') + P_QCM
+    + '\n\nChaque question doit avoir du sens seule, sans voir la diapositive. Ne pose jamais de question sur la bibliographie, les références d\'ouvrages, les URL ou les numéros de page.\n'
+    + (part ? 'Ceci n\'est qu\'une partie du cours. ' : '') + `Vise environ ${q} QCM, ${p} vrai/faux` + (only ? '' : `, ${k} cartes, ${p} trous`) + '. Moins si le cours est court : n\'invente pas pour faire nombre.\n'
+    + (part ? 'Réponds uniquement en JSON, exactement sous cette forme : {' + (only ? '' : GROQ_REST) + GROQ_QCM + '}.\n' : '')
+    + `\nTITRE : ${c.title}` + (c.mat ? `\nMATIÈRE : ${c.mat}` : '') + '\nCOURS :\n' + text;
+}
 const sS = {type: 'STRING'}, sA = items => ({type: 'ARRAY', items});
 const AI_SCHEMA = {type: 'OBJECT', properties: {
   fiche: sA({type: 'OBJECT', properties: {partie: sS, points: sA(sS)}, required: ['partie', 'points']}),
   cartes: sA({type: 'OBJECT', properties: {question: sS, reponse: sS}, required: ['question', 'reponse']}),
-  qcm: sA({type: 'OBJECT', properties: {question: sS, choix: sA(sS), bonne: {type: 'INTEGER'}, explication: sS}, required: ['question', 'choix', 'bonne', 'explication']}),
-  qcmMulti: sA({type: 'OBJECT', properties: {question: sS, choix: sA(sS), bonnes: sA({type: 'INTEGER'}), explication: sS}, required: ['question', 'choix', 'bonnes', 'explication']}),
+  qcm5: sA({type: 'OBJECT', properties: {question: sS, propositions: sA({type: 'OBJECT', properties: {texte: sS, juste: {type: 'BOOLEAN'}, pourquoi: sS}, required: ['texte', 'juste', 'pourquoi']})}, required: ['question', 'propositions']}),
   vraiFaux: sA({type: 'OBJECT', properties: {affirmation: sS, vrai: {type: 'BOOLEAN'}, explication: sS}, required: ['affirmation', 'vrai', 'explication']}),
   trous: sA({type: 'OBJECT', properties: {phrase: sS, reponse: sS}, required: ['phrase', 'reponse']}),
-}, required: ['fiche', 'cartes', 'qcm', 'qcmMulti', 'vraiFaux', 'trous']};
+}, required: ['fiche', 'cartes', 'qcm5', 'vraiFaux', 'trous']};
+const AI_SCHEMA_Q = {type: 'OBJECT', properties: {qcm5: AI_SCHEMA.properties.qcm5, vraiFaux: AI_SCHEMA.properties.vraiFaux}, required: ['qcm5', 'vraiFaux']};
 // Secours Groq (offre gratuite : 8 000 tokens par minute) : le cours part en morceaux, un par minute.
-const GROQ_MODEL = 'openai/gpt-oss-120b', GROQ_CHUNK = 12000;
-const GROQ_SHAPE = 'Réponds uniquement en JSON, exactement sous cette forme : {"fiche":[{"partie":"","points":[""]}],"cartes":[{"question":"","reponse":""}],"qcm":[{"question":"","choix":["","","",""],"bonne":0,"explication":""}],"qcmMulti":[{"question":"","choix":["","","",""],"bonnes":[0,2],"explication":""}],"vraiFaux":[{"affirmation":"","vrai":true,"explication":""}],"trous":[{"phrase":"... ___ ...","reponse":""}]}. "bonne" est l\'indice (0 à 3) de la bonne réponse dans "choix".\n';
+const GROQ_MODEL = 'openai/gpt-oss-120b', GROQ_CHUNK = 9000; // consigne + morceau + réponse doivent tenir dans la minute
+const GROQ_REST = '"fiche":[{"partie":"","points":[""]}],"cartes":[{"question":"","reponse":""}],"trous":[{"phrase":"... ___ ...","reponse":""}],';
+const GROQ_QCM = '"qcm5":[{"question":"","propositions":[{"texte":"","juste":true,"pourquoi":""},{"texte":"","juste":false,"pourquoi":""},{"texte":"","juste":true,"pourquoi":""},{"texte":"","juste":false,"pourquoi":""},{"texte":"","juste":false,"pourquoi":""}]}],"vraiFaux":[{"affirmation":"","vrai":true,"explication":""}]';
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 function chunks(t){
   const out = []; let cur = '';
@@ -492,17 +540,15 @@ function chunks(t){
   if(cur.trim()) out.push(cur);
   return out;
 }
-async function groqRun(c, text){
-  const parts = chunks(text), d = {fiche: [], cartes: [], qcm: [], qcmMulti: [], vraiFaux: [], trous: []};
-  const big = Math.max(2, Math.round(15 / parts.length)), small = Math.max(2, Math.round(10 / parts.length));
-  const prompt = AI_PROMPT.replace(/Vise environ[^\n]*/, `Ceci n'est qu'une partie du cours : vise environ ${big} cartes, ${big} QCM, ${small} QCM à plusieurs réponses, ${small} vrai/faux, ${small} trous.\n` + GROQ_SHAPE);
+async function groqRun(c, text, only){
+  const parts = chunks(text), d = only ? {qcm5: [], vraiFaux: []} : {fiche: [], cartes: [], qcm5: [], vraiFaux: [], trous: []};
   for(let i = 0; i < parts.length; i++){
     if(i) await sleep(60000);
     aiMsg.set(c.id, `Gemini est saturé : l'IA de secours prépare la partie ${i + 1} sur ${parts.length} (environ une minute par partie)…`); softRender();
     let ok = false;
     for(let essai = 0; essai < 2 && !ok; essai++){
       const r = await fetch(`${AI_URL}/?provider=groq&model=${encodeURIComponent(GROQ_MODEL)}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({model: GROQ_MODEL, messages: [{role: 'user', content: prompt + parts[i]}], response_format: {type: 'json_object'}, temperature: 0.4, max_completion_tokens: 3000, reasoning_effort: 'low'})});
+        body: JSON.stringify({model: GROQ_MODEL, messages: [{role: 'user', content: aiPrompt(c, parts[i], only, true)}], response_format: {type: 'json_object'}, temperature: 0.4, max_completion_tokens: 3000, reasoning_effort: 'low'})});
       if(r.status === 429 && !essai){ await sleep((+r.headers.get('retry-after') || 60) * 1000); continue; }
       if(!r.ok) break;
       try{ const p = JSON.parse((await r.json()).choices[0].message.content); for(const k in d) if(Array.isArray(p[k])) d[k].push(...p[k]); ok = true; }catch(e){ break; }
@@ -513,15 +559,19 @@ async function groqRun(c, text){
 }
 const aiBusy = new Set(), aiMsg = new Map(); let aiQ = Promise.resolve();
 // Un cours à la fois, pour ne pas épuiser le quota par minute.
-function aiQueue(c){ if(aiBusy.has(c.id)) return; aiBusy.add(c.id); softRender(); aiQ = aiQ.then(() => aiRun(c)); }
-async function aiRun(c){
+function aiQueue(c, only){ if(aiBusy.has(c.id)) return; aiBusy.add(c.id); softRender(); aiQ = aiQ.then(() => aiRun(c, only === true)); }
+// Cours préparé par l'IA avant le format d'examen : on ne refait que ses QCM et vrai/faux. Fiche, cartes, trous et leurs résultats restent.
+const oldFmt = c => !!(c.ai && !c.example && !(c.ai.data || {}).qcm5);
+async function aiRun(c, only){
   const text = c.text; let err = 'aucun modèle disponible'; const gone = new Set(); let groqTried = false;
   // true quand c'est fini (enregistré, ou cours modifié entre-temps), false si la sortie est inutilisable.
   const keep = (d, model) => {
-    const A = fromAI(d); if(A.clozes.length < 3 && A.cards.length < 3) return false;
+    const A = fromAI(d), five = A.clozes.filter(z => z.five).length; if(five < 3 && (only || A.clozes.length < 3 && A.cards.length < 3)) return false;
     if(c.text !== text || !DB.courses.includes(c)) return true;
+    if(only) d = {...c.ai.data, qcm5: d.qcm5, vf5: d.vraiFaux}; // les anciens QCM et vrai/faux restent dans les données, masqués : retour en arrière possible
+    if(!Array.isArray(d.qcm5)) d.qcm5 = [];
     c.ai = {model, at: Date.now(), data: d}; c.u = Date.now(); save(); syncNow(); // partagé tout de suite : les autres appareils n'ont pas à regénérer
-    toast('L\'IA a préparé « ' + c.title + ' ».'); return true;
+    toast((only ? 'QCM au format examen prêts : « ' : 'L\'IA a préparé « ') + c.title + ' ».'); return true;
   };
   try{
     tours: for(const pause of AI_PAUSES){
@@ -530,7 +580,7 @@ async function aiRun(c){
       if(gone.has(m)) continue;
       let r;
       try{ r = await fetch(`${AI_URL}/?model=${m}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({contents: [{role: 'user', parts: [{text: AI_PROMPT + text}]}], generationConfig: {responseMimeType: 'application/json', responseSchema: AI_SCHEMA, temperature: 0.4}})}); }
+        body: JSON.stringify({contents: [{role: 'user', parts: [{text: aiPrompt(c, text, only)}]}], generationConfig: {responseMimeType: 'application/json', responseSchema: only ? AI_SCHEMA_Q : AI_SCHEMA, temperature: 0.4}})}); }
       catch(e){ err = 'pas de connexion'; break tours; }
       if(!r.ok){
         const body = await r.text().catch(() => '');
@@ -546,9 +596,9 @@ async function aiRun(c){
       err = 'réponse illisible';
     }
     // Tout Gemini a échoué au premier tour : secours Groq, avant de patienter pour retenter Gemini.
-    if(!groqTried){ groqTried = true; try{ if(keep(await groqRun(c, text), GROQ_MODEL)) return; }catch(e){} aiMsg.delete(c.id); softRender(); }
+    if(!groqTried){ groqTried = true; try{ if(keep(await groqRun(c, text, only), GROQ_MODEL)) return; }catch(e){} aiMsg.delete(c.id); softRender(); }
     }
-    toast('IA indisponible (' + err + ') : questions fabriquées par les règles en attendant.');
+    toast(only ? 'IA indisponible (' + err + ') : les anciens QCM restent en place, réessaie plus tard.' : 'IA indisponible (' + err + ') : questions fabriquées par les règles en attendant.');
   }finally{ aiBusy.delete(c.id); aiMsg.delete(c.id); softRender(); }
 }
 // Sortie de l'IA -> même forme que analyze(), pour réutiliser onglets, séances et statistiques.
@@ -558,12 +608,19 @@ function fromAI(d){
   arr(d.fiche).forEach(p => { const sec = {title: p.partie, sents: []};
     arr(p.points).forEach(t => { if(!t) return; const o = {id: hash(t), text: t, score: 1, sec: secs.length}; sec.sents.push(o); sents.push(o); }); secs.push(sec); });
   const cards = arr(d.cartes).filter(x => x.question && x.reponse).map(x => ({id: 'f' + hash('a' + x.question), type: 'qa', front: x.question, back: x.reponse, sentence: x.reponse}));
-  arr(d.qcm).forEach(x => { const o = arr(x.choix); if(!x.question || o.length < 2 || !(x.bonne >= 0 && x.bonne < o.length)) return;
+  // Format d'examen : exactement 5 propositions, au moins une juste ; tout le reste est écarté.
+  arr(d.qcm5).forEach(x => { const p = arr(x && x.propositions).filter(y => y && y.texte).map(y => ({t: String(y.texte).replace(/^\s*[A-E]\s*[.):]\s+/, '').trim(), ok: y.juste === true, w: y.pourquoi || ''}));
+    if(!x || !x.question || p.length !== 5 || new Set(p.map(y => norm(y.t))).size !== 5 || !p.some(y => y.ok)) return;
+    if(p.some(y => /^(toutes|aucune)\b.*\b(réponses?|propositions?)\b|\b(réponses?|propositions?) [A-E]\b/i.test(y.t))) return; // l'ordre est mélangé : ces renvois n'auraient plus de sens
+    const g = p.map((y, i) => y.ok ? i : -1).filter(i => i >= 0);
+    clozes.push({id: 'z' + hash('5' + x.question), kind: 'aimulti', five: true, q: x.question, opts: p.map(y => y.t), good: g, why: p.map(y => y.w), pre: x.question + ' ', ans: g.map(i => p[i].t).join(' · '), post: '', cut: ''}); });
+  const five = arr(d.qcm5).length > 0; // les anciens QCM ne servent plus dès que ceux de l'examen existent
+  arr(five ? null : d.qcm).forEach(x => { const o = arr(x.choix); if(!x.question || o.length < 2 || !(x.bonne >= 0 && x.bonne < o.length)) return;
     clozes.push({id: 'z' + hash('q' + x.question), kind: 'aiqcm', q: x.question, opts: o, ci: x.bonne, note: x.explication, pre: x.question + ' ', ans: o[x.bonne], post: '', cut: ''}); });
-  arr(d.qcmMulti).forEach(x => { const o = arr(x.choix), g = [...new Set(arr(x.bonnes))].filter(i => i >= 0 && i < o.length);
+  arr(five ? null : d.qcmMulti).forEach(x => { const o = arr(x.choix), g = [...new Set(arr(x.bonnes))].filter(i => i >= 0 && i < o.length);
     if(!x.question || o.length < 3 || !g.length) return;
     clozes.push({id: 'z' + hash('m' + x.question), kind: 'aimulti', q: x.question, opts: o, good: g, note: x.explication, pre: x.question + ' ', ans: g.map(i => o[i]).join(' · '), post: '', cut: ''}); });
-  arr(d.vraiFaux).forEach(x => { if(!x.affirmation) return;
+  arr(arr(d.vf5).length ? d.vf5 : d.vraiFaux).forEach(x => { if(!x.affirmation) return;
     clozes.push({id: 'z' + hash('v' + x.affirmation), kind: 'aivf', q: x.affirmation, truth: !!x.vrai, note: x.explication, pre: x.affirmation + ' ', ans: x.vrai ? 'Vrai' : 'Faux', post: '', cut: ''}); });
   arr(d.trous).forEach(x => { const m = (x.phrase || '').match(/^([\s\S]*?)_{2,}([\s\S]*)$/); if(!m || !x.reponse) return;
     clozes.push({id: 'z' + hash('t' + x.phrase), kind: 'trou', pre: m[1], ans: x.reponse, post: m[2], cut: '', sentence: m[1] + x.reponse + m[2]}); });
@@ -650,10 +707,10 @@ function makeQuestion(A, z, mode){
   const typed = () => ({id: 't' + z.id, form: 'typed', z, expl});
   if(z.kind === 'trou') return mode === 'qcm' ? null : typed();
   if(z.kind === 'aiqcm'){ if(mode === 'typed') return null; const o = shuffle(z.opts); return {id: 'q' + z.id, form: 'qcm', z, expl, prompt: z.q, note: z.note, options: o, ci: o.indexOf(z.opts[z.ci])}; }
-  if(z.kind === 'aimulti'){ if(mode === 'typed') return null; const o = shuffle(z.opts); return {id: 'm' + z.id, form: 'multi', z, expl, prompt: z.q, note: z.note, options: o, good: z.good.map(i => o.indexOf(z.opts[i]))}; }
+  if(z.kind === 'aimulti'){ if(mode === 'typed') return null; const o = shuffle(z.opts); return {id: 'm' + z.id, form: 'multi', z, expl, prompt: z.q, note: z.note, options: o, good: z.good.map(i => o.indexOf(z.opts[i])), why: z.why && o.map(t => z.why[z.opts.indexOf(t)])}; }
   if(z.kind === 'aivf') return mode === 'typed' ? null : {id: 'v' + z.id, form: 'vf', z, expl, statement: z.q, truth: z.truth, note: z.note};
-  const qcm = () => { const d = distractors(A, z); if(d.length < 3) return null;
-    const opts = shuffle([good, ...d]); return {id: 'q' + z.id, form: 'qcm', z, expl, options: opts, ci: opts.indexOf(good)}; };
+  const qcm = () => { const d = distractors(A, z, 4); if(d.length < 4) return null; // 5 propositions, comme à l'examen
+    const opts = shuffle([good, ...d]); return {id: 'q' + z.id, form: 'multi', z, expl, options: opts, good: [opts.indexOf(good)]}; };
   const vf = () => {
     if(z.kind === 'word' || z.cut) return null;
     const alt = distractors(A, z, 1)[0]; if(!alt) return null;
@@ -662,7 +719,7 @@ function makeQuestion(A, z, mode){
   };
   if(mode === 'typed') return typed();
   if(mode === 'mix') return Math.random() < 0.5 ? (qcm() || typed()) : typed();
-  return Math.random() < 0.7 ? (qcm() || vf()) : (vf() || qcm());
+  return qcm() || vf();
 }
 function buildQuiz(A, mode, n, only){
   const zs = only || A.clozes;
@@ -737,9 +794,9 @@ function seed(){
 seed();
 
 /* ---------- Navigation ---------- */
-const route = () => { if(location.hash === '#progres') return {view: 'progress'}; if(location.hash === '#mix') return {view: 'mix'}; const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
+const route = () => { if(location.hash === '#progres') return {view: 'progress'}; if(location.hash === '#mix') return {view: 'mix'}; if(location.hash === '#reglages') return {view: 'settings'}; const m = (location.hash || '').match(/^#c-([a-z0-9]+)(?:-([a-z]+))?$/); return m ? {view: 'course', id: m[1], tab: m[2] || 'fiche'} : {view: 'home'}; };
 let S = null;            // séance en cours (cartes ou quiz)
-let cfg = {n: 10, f: 'deux'};
+let cfg = {n: 10, f: 'exam'};
 let draft = {title: '', text: '', open: false};
 let busy = '';
 let confirmDel = false;
@@ -753,7 +810,22 @@ const logo = () => { const s = document.createElementNS('http://www.w3.org/2000/
 function header(){ return h('div', {class: 'top'}, h('button', {class: 'brand', 'aria-label': 'Revilou : revenir à l\'accueil et actualiser',
     // Rechargement complet : dernière version du site et des cours partagés (tout est déjà enregistré, rien n'est perdu).
     onclick: () => { history.replaceState(null, '', location.pathname); location.reload(); }}, logo(), 'Revilou'),
-  route().view === 'progress' ? null : h('button', {class: 'btn', onclick: () => go('#progres')}, 'Ma progression')); }
+  h('div', {class: 'row nav'}, route().view === 'progress' ? null : h('button', {class: 'btn', onclick: () => go('#progres'), 'aria-label': 'Ma progression'}, 'Progression'),
+    route().view === 'settings' ? null : h('button', {class: 'btn gear', 'aria-label': 'Réglages', title: 'Réglages', onclick: () => go('#reglages')}, gearIcon()))); }
+const gearIcon = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '22'); s.setAttribute('height', '22'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M10.3 3h3.4l.5 2.6 1.9 1.1 2.5-.9 1.7 3-2 1.7v2.2l2 1.7-1.7 3-2.5-.9-1.9 1.1-.5 2.6h-3.4l-.5-2.6-1.9-1.1-2.5.9-1.7-3 2-1.7v-2.2l-2-1.7 1.7-3 2.5.9 1.9-1.1z"/></g>'; return s; };
+// Thème et mode d'affichage : propres à chaque appareil, appliqués dès l'ouverture par revLook (en haut de la page).
+const THEMES = [['sauge', 'Sauge'], ['ocean', 'Océan'], ['lavande', 'Lavande'], ['abricot', 'Abricot'], ['framboise', 'Framboise'], ['ardoise', 'Ardoise']];
+function settingsView(){
+  const L = window.revLook, set = o => { L.set(o); render(); };
+  return [h('div', {class: 'sec'}, h('button', {class: 'btn ghost', style: 'align-self:flex-start', onclick: () => go('#')}, '← Mes cours'), h('h1', null, 'Réglages')),
+    h('div', {class: 'card'}, h('h2', null, 'Thème'),
+      h('div', {class: 'themes', role: 'group', 'aria-label': 'Thème'}, THEMES.map(([k, l]) => h('button', {class: 'theme', id: 'th-' + k, 'data-pal': k, 'data-theme': document.documentElement.dataset.theme, 'aria-pressed': String(L.pal === k), onclick: () => set({pal: k})},
+        h('span', {class: 'pv', 'aria-hidden': 'true'}, h('i'), h('i'), h('i')), h('span', null, l))))),
+    h('div', {class: 'card'}, h('h2', null, 'Luminosité'),
+      h('div', {class: 'row', role: 'group', 'aria-label': 'Luminosité'}, [['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => h('button', {class: 'mat', id: 'lu-' + k, 'aria-pressed': String(L.mode === k), onclick: () => set({mode: k})}, l))),
+      h('p', {class: 'small muted'}, 'Automatique suit le réglage du téléphone ou de l\'ordinateur. Ces choix ne concernent que cet appareil.'))];
+}
 
 function progressView(){
   const infos = DB.courses.map(courseInfo).filter(i => i.total && (!i.c.example || i.last));
@@ -811,7 +883,7 @@ function progressView(){
 // Séance rapide lancée depuis l'accueil : 5 questions, d'abord les erreurs du cours le plus urgent.
 let pendingStart = null; // exécutée juste après l'arrivée sur la page du cours
 function quickStart(i){
-  const A = i.A, weak = A.clozes.filter(z => zstate(z) === 'weak'), base = A.ai ? A.clozes.filter(z => z.kind !== 'trou') : A.clozes;
+  const A = i.A, weak = A.clozes.filter(z => zstate(z) === 'weak'), base = askable(A);
   const pool = weak.length >= 3 ? weak : base, list = buildQuiz(A, 'qcm', 5, pool);
   const run = list.length >= 3 ? () => startQuiz(list) : () => startCards(wsample(A.cards, 5, cweight));
   pendingStart = run; go('#c-' + i.c.id);
@@ -863,6 +935,7 @@ function homeView(){
   if(mine && srch.open) frag.push(h('input', {type: 'search', id: 'srch', class: 'srch', placeholder: 'Un cours ou une matière…', 'aria-label': 'Rechercher un cours ou une matière', autocomplete: 'off', value: srch.q,
     oninput: e => { srch.q = e.target.value; render(); }, onkeydown: e => { if(e.key === 'Escape'){ srch.open = false; srch.q = ''; render(); } }}));
   if(!mine || draft.open) frag.push(addPanel());
+  const fc = fmtCard(); if(fc) frag.push(fc);
   const mineList = DB.courses.filter(c => !c.example);
   if(aiBusy.size && mineList.length > 1) frag.push(h('p', {class: 'small muted', role: 'status'}, `IA : ${mineList.filter(c => c.ai).length} / ${mineList.length} cours préparés. Les autres restent utilisables et seront finis tout seuls.`));
   const terms = mine && srch.open ? norm(srch.q).split(' ').filter(Boolean) : [];
@@ -1206,20 +1279,26 @@ function cartesTab(c, A){
     h('button', {class: 'btn primary', onclick: () => startCards(wsample(A.cards, cfg.n, cweight))}, 'Commencer'),
     hc.length ? h('button', {class: 'btn', onclick: () => startCards(shuffle(hc))}, `Seulement mes passages surlignés (${hc.length})`) : null);
 }
+// Proposer de passer au format d'examen les cours préparés avant lui (un geste de l'utilisatrice : le quota gratuit du jour est limité).
+function fmtCard(){
+  const old = DB.courses.filter(oldFmt), wait = old.filter(c => aiBusy.has(c.id)).length; if(!old.length) return null;
+  if(wait) return h('p', {class: 'small muted', role: 'status'}, `Passage au format examen : encore ${wait} cours. Tu peux continuer à réviser.`);
+  return h('div', {class: 'card'}, h('h2', null, 'QCM au format de l\'examen'),
+    h('p', null, `${old.length > 1 ? `${old.length} cours ont` : 'Un cours a'} encore les anciens QCM. L'IA peut les refaire avec 5 propositions (A à E) et plus de questions sur les bases.`),
+    h('p', {class: 'small muted'}, 'Tes fiches, tes cartes, tes phrases à trous et leurs résultats ne changent pas. Les résultats des anciens QCM repartent de zéro.' + (old.length > 10 ? ' Beaucoup de cours : si le quota gratuit du jour s\'épuise, relance le reste demain.' : '')),
+    h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => old.forEach(c => aiQueue(c, true))}, old.length > 1 ? `Mettre à jour ces ${old.length} cours` : 'Mettre à jour ce cours')));
+}
 function qcmTab(c, A){
-  const multi = A.clozes.some(z => z.kind === 'aimulti'), f = cfg.f;
-  const only = A.ai && A.clozes.filter(z => z.kind !== 'trou' && (f === 'deux' || (f === 'plusieurs') === (z.kind === 'aimulti'))); const n = (only || A.clozes).length;
-  const pick = h('div', {class: 'field'}, h('label', {for: 'form'}, 'Formule'),
-    h('select', {id: 'form', onchange: e => { cfg.f = e.target.value; render(); }}, [['une', 'Une seule réponse juste (avec vrai ou faux)'], ['plusieurs', 'Plusieurs réponses justes possibles'], ['deux', 'Les deux mélangées']].map(([v, l]) => h('option', {value: v, selected: f === v}, l))));
-  // Cours préparé avant les QCM à plusieurs réponses (ou sans l'IA) : il faut le refaire passer par l'IA.
-  const prep = () => aiBusy.has(c.id) ? h('p', {class: 'small muted'}, aiMsg.get(c.id) || 'L\'IA prépare ce cours…')
-    : h('div', null, h('p', {class: 'small muted'}, 'Ce cours n\'a pas encore de QCM à plusieurs réponses : l\'IA doit le préparer à nouveau (une minute environ). Tes résultats sur ce cours repartiront de zéro.'),
-      h('button', {class: 'btn', onclick: () => aiQueue(c)}, 'Préparer les QCM à plusieurs réponses'));
-  const title = h('h2', null, 'QCM et vrai ou faux');
-  if(!multi && f === 'plusieurs') return h('div', {class: 'card'}, title, pick, prep());
-  if(n < 4) return h('div', {class: 'card'}, title, pick, h('p', null, 'Pas assez de contenu pour fabriquer un QCM. Ajoute du texte dans l\'onglet « Modifier ».'));
-  const old = !multi && f === 'deux' ? prep() : null;
-  return h('div', {class: 'card'}, title, h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, old, lenPicker(),
+  const five = A.clozes.some(z => z.five), hasVf = A.clozes.some(z => z.kind === 'aivf'), f = five && !hasVf ? 'exam' : cfg.f, vf = z => z.kind === 'aivf';
+  const only = A.ai && A.clozes.filter(z => z.kind !== 'trou' && (f === 'deux' || (f === 'vf') === vf(z))), n = (only || A.clozes).length;
+  const pick = A.ai && hasVf ? h('div', {class: 'field'}, h('label', {for: 'form'}, 'Formule'),
+    h('select', {id: 'form', onchange: e => { cfg.f = e.target.value; render(); }}, [['exam', five ? 'QCM comme à l\'examen (A à E)' : 'QCM'], ['vf', 'Vrai ou faux'], ['deux', 'Les deux mélangés']].map(([v, l]) => h('option', {value: v, selected: f === v}, l)))) : null;
+  const prep = !oldFmt(c) ? null : aiBusy.has(c.id) ? h('p', {class: 'small muted', role: 'status'}, aiMsg.get(c.id) || 'L\'IA prépare les QCM au format examen…')
+    : h('div', {class: 'sec'}, h('p', {class: 'small muted'}, 'Ce cours a encore les anciens QCM. L\'IA peut les refaire au format de l\'examen : 5 propositions et plus de questions de base. Ta fiche, tes cartes et tes phrases à trous ne changent pas.'),
+      h('button', {class: 'btn', onclick: () => aiQueue(c, true)}, 'Passer au format examen'));
+  const title = h('h2', null, 'QCM');
+  if(n < 4) return h('div', {class: 'card'}, title, pick, prep, h('p', null, 'Pas assez de contenu pour cette formule. Essaie une autre formule ou ajoute du texte dans l\'onglet « Modifier ».'));
+  return h('div', {class: 'card'}, title, h('p', {class: 'muted'}, A.ai ? `${n} questions préparées par l'IA à partir de ton cours.` : `${n} phrases exploitables. Les mauvaises réponses viennent des autres notions de ton cours.`), pick, prep, lenPicker(), bareme(),
     h('button', {class: 'btn primary', onclick: () => { const q = buildQuiz(A, 'qcm', cfg.n, only); if(q.length < Math.min(3, n)){ toast('Pas assez de matière pour un QCM. Essaie l\'onglet À trous.'); return; } startQuiz(q); }}, 'Commencer'),
     h('button', {class: 'btn', onclick: () => openMix([c.id], true)}, 'Passer un examen blanc sur ce cours'));
 }
@@ -1284,19 +1363,20 @@ function hlPanel(c){
 function dropBtn(c, id, k){
   return c ? h('button', {class: 'btn ghost small', onclick: () => {
     c.bad = [...new Set([...(c.bad || []), id])]; c.u = Date.now(); save();
-    ['list', 'was', 'res', 'given'].forEach(f => S[f] && S[f].splice(k, 1));
+    ['list', 'was', 'res', 'pts', 'given'].forEach(f => S[f] && S[f].splice(k, 1));
     if(S.type !== 'exam'){ S.ans = null; S.sel = null; S.flip = false; }
     if(!S.list.length) S = null;
     toast('Question retirée, elle ne reviendra plus. Pour la remettre : onglet « Modifier » du cours.'); render(); }}, 'Question fausse ou mal posée ? La retirer') : null;
 }
 // was : l'état de chaque élément au début, pour dire à la fin ce qui vient de passer en « maîtrisé ».
 function startCards(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'cards', list, i: 0, flip: false, res: [], was: list.map(cstate)}; render(); }
-function startQuiz(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'quiz', list, i: 0, ans: null, res: [], was: list.map(q => zstate(q.z))}; render(); }
+function startQuiz(list){ if(!list.length){ toast('Rien à réviser.'); return; } S = {type: 'quiz', list, i: 0, ans: null, res: [], pts: [], was: list.map(q => zstate(q.z))}; render(); }
 const gained = st => S.list.filter((x, k) => S.was && S.was[k] !== 'ok' && st(x) === 'ok').length;
 const prog = (i, n) => h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${Math.round(i / n * 100)}%`})), h('span', {class: 'small muted'}, `${Math.min(i + 1, n)} / ${n}`));
 function quitBtn(){ return h('button', {class: 'btn ghost', onclick: () => { S = null; render(); }}, 'Quitter la séance'); }
-function endCard(title, ok, total, won, retry){
-  return h('div', {class: 'card', style: 'align-items:center;text-align:center'}, h('h2', null, title), h('div', {class: 'score'}, `${ok} / ${total}`),
+function endCard(title, ok, total, won, retry, pts){
+  return h('div', {class: 'card', style: 'align-items:center;text-align:center'}, h('h2', null, title), h('div', {class: 'score'}, `${pts == null ? ok : fr(pts)} / ${total}`),
+    pts == null ? null : h('p', {class: 'muted'}, `${plural(ok, 'question')} sans faute sur ${total}.`),
     won ? h('p', null, h('strong', null, won > 1 ? `${won} notions passent en « maîtrisé ».` : 'Une notion passe en « maîtrisé ».')) : null,
     h('p', {class: 'muted'}, ok === total ? 'Sans faute.' : ok >= total * 0.7 ? 'Bien joué. Les erreurs reviendront plus souvent.' : 'Continue : les erreurs reviendront plus souvent.'),
     h('div', {class: 'row'}, retry ? h('button', {class: 'btn primary', onclick: retry}, 'Refaire les erreurs') : null, h('button', {class: 'btn', onclick: () => { S = null; render(); }}, 'Terminer')));
@@ -1326,7 +1406,21 @@ function redo(list, A){
 /* ---------- Séance sur plusieurs cours : révision mélangée ou examen blanc ---------- */
 let mx = {sel: new Set(), exam: false, n: 20, min: 20};
 function openMix(ids, exam){ mx.sel = new Set(ids); mx.exam = !!exam; go('#mix'); }
-const askable = A => A.ai ? A.clozes.filter(z => z.kind !== 'trou') : A.clozes;
+// Dès qu'un cours a ses QCM au format d'examen, les séances mélangées et l'examen blanc ne prennent qu'eux.
+const askable = A => { if(!A.ai) return A.clozes; const five = A.clozes.filter(z => z.five); return five.length >= 3 ? five : A.clozes.filter(z => z.kind !== 'trou'); };
+/* Barème de l'examen : une « faute » est une proposition cochée à tort ou une bonne oubliée. */
+const PTS = [1, 0.5, 0.2], L = k => 'ABCDEFGH'[k];
+const faults = (q, g) => q.options.reduce((a, _, k) => a + (!!(g && g[k]) !== q.good.includes(k) ? 1 : 0), 0);
+const points = (q, g) => exVoid(g) ? 0 : q.form === 'multi' ? PTS[faults(q, g)] || 0 : exOk(q, g) ? 1 : 0;
+const total = a => Math.round((a || []).reduce((x, y) => x + (y || 0), 0) * 10) / 10, fr = x => x.toLocaleString('fr-FR');
+const ptsTxt = p => `${fr(p)} point${p > 1 ? 's' : ''}`;
+const bareme = () => h('details', {class: 'small'}, h('summary', null, 'Barème des QCM'),
+  h('ul', {class: 'muted'}, h('li', null, 'Tout juste : 1 point'), h('li', null, 'Une faute : 0,5 point'), h('li', null, 'Deux fautes : 0,2 point'), h('li', null, 'Plus de deux fautes, ou aucune case cochée : 0 point')),
+  h('p', {class: 'muted'}, 'Une faute : une proposition fausse cochée, ou une proposition juste oubliée.'));
+// Correction d'un QCM, proposition par proposition.
+const why = (q, k) => q.why && q.why[k] ? h('span', {class: 'why'}, q.why[k]) : null;
+function multiFix(q, g){ return h('div', {class: 'opts'}, q.options.map((o, k) => { const t = q.good.includes(k), on = !!(g && g[k]);
+  return h('div', {class: 'opt' + (t ? on ? ' right' : ' missed' : on ? ' wrong' : ' calm')}, h('kbd', null, L(k)), h('span', null, o, h('span', {class: 'tag'}, t ? on ? 'Juste' : 'Juste, oubliée' : on ? 'Fausse, cochée' : 'Fausse'), why(q, k))); })); }
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 // Même part pour chaque cours : un tour de table jusqu'à avoir le compte.
 function mixQuiz(courses, n){
@@ -1351,7 +1445,7 @@ function exResume(){ const x = exMem; if(!x) return; const f = () => { S = x; re
 const exVoid = g => g == null || (Array.isArray(g) && !g.some(Boolean));
 const exOk = (q, g) => exVoid(g) ? false : q.form === 'qcm' ? g === q.ci : q.form === 'vf' ? g === q.truth : q.options.every((_, k) => !!g[k] === q.good.includes(k));
 function exFinish(late){
-  S.done = true; S.late = !!late; S.used = Math.min(Date.now(), S.end) - S.at; S.res = S.list.map((q, k) => exOk(q, S.given[k]));
+  S.done = true; S.late = !!late; S.used = Math.min(Date.now(), S.end) - S.at; S.res = S.list.map((q, k) => exOk(q, S.given[k])); S.pts = S.list.map((q, k) => points(q, S.given[k]));
   S.list.forEach((q, k) => { if(!exVoid(S.given[k])) record(q.id, S.res[k], true); }); // sans réponse : compte dans la note, pas dans les erreurs du cours
   exKeep(null); save(); render(); window.scrollTo(0, 0);
 }
@@ -1367,14 +1461,15 @@ function examRun(){
     const say = (q, g) => exVoid(g) ? 'pas de réponse' : q.form === 'vf' ? (g ? 'Vrai' : 'Faux') : q.form === 'qcm' ? q.options[g] : q.options.filter((_, k) => g[k]).join(' · ');
     const right = q => q.form === 'vf' ? (q.truth ? 'Vrai' : 'Faux') : q.form === 'qcm' ? q.options[q.ci] : q.good.map(k => q.options[k]).join(' · ');
     return [h('div', {class: 'card', style: 'align-items:center;text-align:center'}, h('h2', null, S.late ? 'Temps écoulé' : 'Copie rendue'),
-        h('div', {class: 'score'}, (Math.round(ok / n * 200) / 10).toLocaleString('fr-FR') + ' / 20'),
-        h('p', {class: 'muted'}, `${plural(ok, 'bonne')} ${ok > 1 ? 'réponses' : 'réponse'} sur ${n}, en ${clockTxt(S.used)}.` + (blank ? ` ${plural(blank, 'question')} sans réponse.` : '')),
+        h('div', {class: 'score'}, fr(Math.round(total(S.pts) / n * 200) / 10) + ' / 20'),
+        h('p', {class: 'muted'}, `${ptsTxt(total(S.pts))} sur ${n}, dont ${plural(ok, 'question')} sans faute, en ${clockTxt(S.used)}.` + (blank ? ` ${plural(blank, 'question')} sans réponse.` : '')),
         h('div', {class: 'row', style: 'justify-content:center'}, miss.length ? h('button', {class: 'btn primary', onclick: () => { startQuiz(redo(miss)); window.scrollTo(0, 0); }}, 'Refaire les erreurs') : null, h('button', {class: 'btn', onclick: () => { S = null; render(); }}, 'Terminer'))),
-      ids.length > 1 ? h('div', {class: 'card'}, h('h2', null, 'Par cours'), h('div', {class: 'err-list'}, ids.map(id => { const c = DB.courses.find(x => x.id === id), ks = S.list.map((q, k) => k).filter(k => S.list[k].cid === id), g = ks.filter(k => S.res[k]).length;
-        return h('div', {class: 'err'}, h('span', null, c ? c.title : 'Cours supprimé'), h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${g / ks.length * 100}%`})), h('span', {class: 'small muted'}, `${g} / ${ks.length}`))); }))) : null,
+      ids.length > 1 ? h('div', {class: 'card'}, h('h2', null, 'Par cours'), h('div', {class: 'err-list'}, ids.map(id => { const c = DB.courses.find(x => x.id === id), ks = S.list.map((q, k) => k).filter(k => S.list[k].cid === id), g = total(ks.map(k => S.pts[k]));
+        return h('div', {class: 'err'}, h('span', null, c ? c.title : 'Cours supprimé'), h('div', {class: 'progress'}, h('div', {class: 'bar'}, h('i', {style: `width:${g / ks.length * 100}%`})), h('span', {class: 'small muted'}, `${fr(g)} / ${ks.length}`))); }))) : null,
       miss.length ? h('div', {class: 'card'}, h('h2', null, 'Correction'), h('div', {class: 'err-list'}, S.list.map((q, k) => S.res[k] ? null : h('div', {class: 'err'},
         h('strong', null, q.form === 'vf' ? 'Vrai ou faux : ' + q.statement : q.prompt || q.z.pre + '………' + q.z.post),
-        h('span', {class: 'small muted'}, 'Ta réponse : ' + say(q, S.given[k])), h('span', null, 'Réponse juste : ', h('mark', {class: 'q'}, right(q))),
+        q.form === 'multi' ? [h('span', {class: 'small muted'}, exVoid(S.given[k]) ? 'Pas de réponse : 0 point' : `${plural(faults(q, S.given[k]), 'faute')} : ${ptsTxt(S.pts[k])}`), multiFix(q, S.given[k])]
+          : [h('span', {class: 'small muted'}, 'Ta réponse : ' + say(q, S.given[k])), h('span', null, 'Réponse juste : ', h('mark', {class: 'q'}, right(q)))],
         q.note ? h('span', {class: 'small'}, q.note) : q.form === 'vf' && !q.truth ? h('span', {class: 'small'}, q.expl.pre + q.expl.ans + q.expl.post) : null,
         dropBtn(DB.courses.find(x => x.id === q.cid), q.z.id, k))))) : null].filter(Boolean);
   }
@@ -1386,9 +1481,9 @@ function examRun(){
   return [h('div', {class: 'card'},
     h('div', {class: 'row', style: 'justify-content:space-between'}, h('span', {class: 'small muted'}, `Question ${S.i + 1} sur ${n}`), h('span', {class: 'clock' + (left < 60000 ? ' low' : ''), id: 'clock', role: 'timer', 'aria-label': 'Temps restant'}, clockTxt(left))),
     h('div', {class: 'bar'}, h('i', {style: `width:${(n - blank) / n * 100}%`})),
-    h('p', {class: 'small muted'}, q.form === 'vf' ? 'Vrai ou faux ?' : q.form === 'multi' ? 'Une ou plusieurs réponses justes : coche tout ce qui est juste' : q.prompt ? 'Une seule réponse juste' : 'Complète la phrase'),
+    h('p', {class: 'small muted'}, q.form === 'vf' ? 'Vrai ou faux ?' : q.form === 'multi' && q.prompt ? 'Une ou plusieurs propositions justes' : q.prompt ? 'Une seule réponse juste' : 'Complète la phrase'),
     h('p', {class: 'qtext'}, q.form === 'vf' ? q.statement : q.prompt || [q.z.pre, h('span', {class: 'blank'}), q.z.post]),
-    h('div', {class: 'opts'}, opts.map((o, k) => h('button', {class: 'opt', 'data-k': k, 'aria-pressed': String(on(k)), onclick: () => pick(k)}, h('kbd', null, q.form === 'multi' && on(k) ? '✓' : k + 1), o))),
+    h('div', {class: 'opts'}, opts.map((o, k) => h('button', {class: 'opt', 'data-k': k, 'aria-pressed': String(on(k)), onclick: () => pick(k)}, h('kbd', null, q.form === 'vf' ? k + 1 : L(k)), h('span', null, o)))),
     h('div', {class: 'row', style: 'justify-content:space-between'}, h('button', {class: 'btn', disabled: !S.i, onclick: () => to(S.i - 1)}, 'Précédente'),
       S.i + 1 < n ? h('button', {class: 'btn primary', onclick: () => to(S.i + 1)}, 'Suivante') : h('button', {class: 'btn primary', onclick: end}, 'Rendre ma copie'))),
     S.i + 1 < n ? h('button', {class: 'btn ghost', onclick: end}, 'Rendre ma copie maintenant') : null].filter(Boolean);
@@ -1411,7 +1506,7 @@ function mixView(){
     h('div', {class: 'card'}, h('div', {class: 'row', role: 'group', 'aria-label': 'Type de séance'}, mode(false, 'Révision'), mode(true, 'Examen blanc')),
       h('p', {class: 'muted'}, mx.exam ? 'Chrono et note sur 20. La correction arrive à la fin, comme au partiel.' : 'Les questions des cours choisis, mélangées. La correction s\'affiche après chaque réponse.'),
       num('mxn', 'Nombre de questions', [10, 20, 30, 40, 60], mx.n, v => { mx.n = v; mx.min = v; }, ''),
-      mx.exam ? num('mxm', 'Durée', [10, 15, 20, 30, 40, 45, 60, 90, 120], mx.min, v => mx.min = v, ' minutes') : null),
+      mx.exam ? num('mxm', 'Durée', [10, 15, 20, 30, 40, 45, 60, 90, 120], mx.min, v => mx.min = v, ' minutes') : null, bareme()), fmtCard(),
     h('div', {class: 'card'}, h('h2', null, 'Cours à mélanger'), groups.map(([m, list]) => { const full = list.every(c => mx.sel.has(c.id));
       return h('div', null, h('div', {class: 'row', style: 'justify-content:space-between;min-height:44px'}, h('h3', null, m), list.length > 1 ? h('button', {class: 'btn ghost', onclick: () => { list.forEach(c => full ? mx.sel.delete(c.id) : mx.sel.add(c.id)); render(); }}, full ? 'Tout décocher' : 'Tout cocher') : null),
         list.map(c => h('label', {class: 'ck'}, h('input', {type: 'checkbox', id: 'ck-' + c.id, checked: mx.sel.has(c.id), onchange: e => { e.target.checked ? mx.sel.add(c.id) : mx.sel.delete(c.id); render(); }}), h('span', null, c.title), h('span', {class: 'small muted'}, askable(analysis(c)).length + ' q.')))); }),
@@ -1420,27 +1515,25 @@ function mixView(){
 function quizRun(c, A){
   if(S.i >= S.list.length){
     const ok = S.res.filter(Boolean).length; const miss = S.list.filter((_, k) => S.res[k] === false);
-    const card = endCard('Séance terminée', ok, S.list.length, gained(q => zstate(q.z)), miss.length ? () => startQuiz(redo(miss, A)) : null);
+    const card = endCard('Séance terminée', ok, S.list.length, gained(q => zstate(q.z)), miss.length ? () => startQuiz(redo(miss, A)) : null, total(S.pts));
     if(miss.length) card.append(h('div', {class: 'err-list', style: 'text-align:left;width:100%'}, h('h3', null, 'À retenir'), miss.map(q => h('div', {class: 'err'}, h('span', null, q.z.pre + q.z.cut, h('mark', {class: 'q'}, q.z.ans), q.z.post)))));
     return card;
   }
   const q = S.list[S.i];
   const done = S.ans !== null;
-  const next = () => { S.i++; S.ans = null; S.sel = null; render(); };
-  const settle = (ok, given) => { if(done) return; record(q.id, ok); S.res[S.i] = ok; S.ans = {ok, given}; render(); };
+  const next = () => { S.i++; S.ans = null; S.sel = null; render(); window.scrollTo(0, 0); };
+  const settle = (ok, given) => { if(done) return; record(q.id, ok); S.res[S.i] = ok; S.pts[S.i] = q.form === 'typed' ? +ok : points(q, given); S.ans = {ok, given}; render(); if(q.form === 'multi') window.scrollTo(0, 0); }; // la correction se lit depuis le haut
   const card = h('div', {class: 'card'}, prog(S.i, S.list.length));
   const full = h('span', null, q.expl.pre, h('mark', {class: 'q'}, q.expl.ans), q.expl.post);
   if(q.form === 'qcm'){
     card.append(h('p', {class: 'small muted'}, q.prompt ? 'Une seule réponse juste' : 'Complète la phrase'), h('p', {class: 'qtext'}, q.prompt || [q.z.pre, h('span', {class: 'blank'}), q.z.post]),
-      h('div', {class: 'opts'}, q.options.map((o, k) => h('button', {class: 'opt' + (done ? (k === q.ci ? ' right' : (S.ans.given === k ? ' wrong' : '')) : ''), disabled: done, 'data-k': k, onclick: () => settle(k === q.ci, k)}, h('kbd', null, k + 1), o))));
+      h('div', {class: 'opts'}, q.options.map((o, k) => h('button', {class: 'opt' + (done ? (k === q.ci ? ' right' : (S.ans.given === k ? ' wrong' : '')) : ''), disabled: done, 'data-k': k, onclick: () => settle(k === q.ci, k)}, h('kbd', null, L(k)), h('span', null, o)))));
   }else if(q.form === 'multi'){
-    // Tout ou rien : juste seulement si toutes les bonnes réponses sont cochées, et elles seules.
-    const sel = S.sel = S.sel || q.options.map(() => false), given = done ? S.ans.given : sel;
-    card.append(h('p', {class: 'small muted'}, 'Une ou plusieurs réponses justes : coche tout ce qui est juste, puis valide'), h('p', {class: 'qtext'}, q.prompt),
-      h('div', {class: 'opts'}, q.options.map((o, k) => { const g = q.good.includes(k);
-        return h('button', {class: 'opt' + (done ? (g ? (given[k] ? ' right' : ' missed') : (given[k] ? ' wrong' : '')) : ''), disabled: done, 'data-k': k, 'aria-pressed': String(!!given[k]),
-          onclick: () => { sel[k] = !sel[k]; render(); }}, h('kbd', null, given[k] ? '✓' : k + 1), o, done && g && !given[k] ? h('span', {class: 'small'}, ' (oubliée)') : null); })),
-      done ? null : h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => settle(q.options.every((_, k) => sel[k] === q.good.includes(k)), sel.slice())}, 'Valider')));
+    const sel = S.sel = S.sel || q.options.map(() => false);
+    card.append(h('p', {class: 'small muted'}, q.prompt ? 'Une ou plusieurs propositions justes' : 'Complète la phrase'), h('p', {class: 'qtext'}, q.prompt || [q.z.pre, h('span', {class: 'blank'}), q.z.post]),
+      ...(done ? [h('div', {class: 'fb ' + (S.ans.ok ? 'ok' : 'ko'), role: 'status'}, h('strong', null, S.ans.ok ? 'Tout juste : 1 point' : exVoid(S.ans.given) ? 'Pas de réponse : 0 point' : `${plural(faults(q, S.ans.given), 'faute')} : ${ptsTxt(S.pts[S.i])}`), q.note ? h('span', null, q.note) : q.prompt ? null : full),
+        multiFix(q, S.ans.given)] : [h('div', {class: 'opts'}, q.options.map((o, k) => h('button', {class: 'opt', 'data-k': k, 'aria-pressed': String(!!sel[k]), onclick: () => { sel[k] = !sel[k]; render(); }}, h('kbd', null, L(k)), h('span', null, o)))),
+      h('div', {class: 'row'}, h('button', {class: 'btn primary', disabled: !sel.some(Boolean), onclick: () => settle(faults(q, sel) === 0, sel.slice())}, 'Valider'), h('button', {class: 'btn', onclick: () => settle(false, q.options.map(() => false))}, 'Je ne sais pas'))]));
   }else if(q.form === 'vf'){
     card.append(h('p', {class: 'small muted'}, 'Vrai ou faux ?'), h('p', {class: 'qtext'}, q.statement),
       h('div', {class: 'opts'}, [['Vrai', true], ['Faux', false]].map(([l, v], k) => h('button', {class: 'opt' + (done ? (v === q.truth ? ' right' : (S.ans.given === v ? ' wrong' : '')) : ''), disabled: done, 'data-k': k, onclick: () => settle(v === q.truth, v)}, h('kbd', null, k + 1), l))));
@@ -1448,20 +1541,22 @@ function quizRun(c, A){
     const inp = h('input', {type: 'text', id: 'ans', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', disabled: done, value: done ? S.ans.given : '', placeholder: q.z.kind === 'num' ? 'La valeur (avec ou sans unité)' : 'Le mot manquant',
       onkeydown: e => { if(e.key === 'Enter'){ e.preventDefault(); if(!done) settle(checkTyped(inp.value, q.z), inp.value); } }});
     card.append(h('p', {class: 'small muted'}, 'Écris le mot ou la valeur qui manque'), h('p', {class: 'qtext'}, q.z.pre, h('span', {class: 'blank'}), q.z.post), inp,
-      done ? null : h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => settle(checkTyped(inp.value, q.z), inp.value)}, 'Valider'), h('button', {class: 'btn', onclick: () => settle(false, '')}, 'Je ne sais pas')));
+      done ? '' : h('div', {class: 'row'}, h('button', {class: 'btn primary', onclick: () => settle(checkTyped(inp.value, q.z), inp.value)}, 'Valider'), h('button', {class: 'btn', onclick: () => settle(false, '')}, 'Je ne sais pas')));
     if(!done) setTimeout(() => inp.focus(), 0);
   }
   if(done){
-    const ok = S.ans.ok;
-    card.append(h('div', {class: 'fb ' + (ok ? 'ok' : 'ko'), role: 'status'}, h('strong', null, ok ? 'Bonne réponse' : 'Pas tout à fait'), q.note ? h('span', null, q.note) : q.form === 'vf' && !q.truth ? h('span', null, 'Phrase correcte : ', full) : full),
+    const ok = S.ans.ok, m = q.form === 'multi';
+    if(m) card.append(h('button', {class: 'btn primary', id: 'next', onclick: next}, S.i + 1 >= S.list.length ? 'Voir le résultat' : 'Question suivante'));
+    else card.append(h('div', {class: 'fb ' + (ok ? 'ok' : 'ko'), role: 'status'}, h('strong', null, ok ? 'Bonne réponse' : 'Pas tout à fait'), q.note ? h('span', null, q.note) : q.form === 'vf' && !q.truth ? h('span', null, 'Phrase correcte : ', full) : full),
       h('button', {class: 'btn primary', id: 'next', onclick: next}, S.i + 1 >= S.list.length ? 'Voir le résultat' : 'Question suivante'));
-    setTimeout(() => { const b = document.getElementById('next'); b && b.focus(); }, 0);
+    setTimeout(() => { const b = document.getElementById('next'); b && b.focus({preventScroll: q.form === 'multi'}); }, 0);
   }
   return h('div', {class: 'wrap', style: 'gap:14px'}, card, done ? dropBtn(c || DB.courses.find(x => x.id === q.cid), q.z.id, S.i) : null, quitBtn());
 }
 document.addEventListener('keydown', e => {
   if(!S || !(S.type === 'quiz' ? S.ans === null : S.type === 'exam' && !S.done) || e.target.tagName === 'INPUT') return;
-  const b = document.querySelector('.opt[data-k="' + (+e.key - 1) + '"]'); if(b) b.click();
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+  const i = 'abcde'.indexOf(e.key.toLowerCase()), b = document.querySelector('.opt[data-k="' + (e.key.length === 1 && i >= 0 ? i : +e.key - 1) + '"]'); if(b) b.click();
 });
 
 // Re-rendu sans écraser une saisie en cours (réponse, texte du cours…).
@@ -1471,8 +1566,8 @@ function render(){
   // L'adresse a déjà changé mais la séance d'avant n'est pas encore refermée : ne pas l'afficher sur la mauvaise page.
   if(S && (r.view === 'mix' ? S.type === 'cards' : S.type === 'exam')) S = null;
   const act = document.activeElement && document.activeElement.id;
-  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : r.view === 'mix' ? mixView() : courseView(r)));
-  if(act === 'ttl' || act === 'txt' || act === 'srch' || /^ck-/.test(act)){ const el = document.getElementById(act); if(el){ el.focus(); if(act === 'srch'){ const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(e){} } } }
+  $app.replaceChildren(header(), ...(r.view === 'home' ? homeView() : r.view === 'progress' ? progressView() : r.view === 'mix' ? mixView() : r.view === 'settings' ? settingsView() : courseView(r)));
+  if(act === 'ttl' || act === 'txt' || act === 'srch' || /^(ck|th|lu)-/.test(act)){ const el = document.getElementById(act); if(el){ el.focus(); if(act === 'srch'){ const n = el.value.length; try{ el.setSelectionRange(n, n); }catch(e){} } } }
 }
 store(); // remet les deux copies à l'identique (l'une a pu être effacée)
 render();

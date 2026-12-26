@@ -1,4 +1,4 @@
-const C='revilou-v2';
+const C='revilou-v3';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png'])));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 // Seulement les fichiers du site : le relais (IA, partage) ne doit jamais recevoir index.html en secours.
