@@ -1574,6 +1574,38 @@ render();
 // Cours restés sur les règles (import hors ligne, IA saturée) : nouvel essai à chaque ouverture.
 // D'abord récupérer les cours des autres appareils (déjà préparés par l'IA ?), puis relancer l'IA sur ceux qui restent.
 syncNow().finally(() => DB.courses.filter(aiTodo).forEach(aiQueue));
+
+/* ---------- Mise à jour automatique (même méthode que Doudou Run) ---------- */
+// Même laissée ouverte, l'app repère une nouvelle version, la télécharge en entier, puis se recharge quand rien n'est en cours.
+const MAJ = {vue: 0, dernier: 0, charge: false, geste: 0};
+['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(t => addEventListener(t, () => MAJ.geste = Date.now(), {passive: true, capture: true}));
+// Rien à perdre ni à interrompre : ni séance, ni IA, ni import, ni partage, ni lecture, ni saisie, ni panneau ouvert.
+const majLibre = () => ['home', 'progress', 'settings'].includes(route().view) && !S && !aiBusy.size && !busy && !syncBusy && !rd && !draft.open && !footOpen && matNew === null && !pendingStart
+  && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName) && ![...$app.querySelectorAll('input[type=text],input[type=search],textarea')].some(i => i.value);
+async function majCherche(){
+  if(document.hidden || MAJ.vue || MAJ.charge || Date.now() - MAJ.dernier < 25000) return; MAJ.dernier = Date.now(); MAJ.charge = true;
+  try{
+    const date = x => Date.parse(x.headers.get('last-modified')), ici = Date.parse(document.lastModified) + 1000, r = await fetch(location.pathname, {method: 'HEAD', cache: 'no-store'});
+    if(r.ok && date(r) > ici){
+      const n = await fetch(location.pathname, {cache: 'no-cache'}); await n.arrayBuffer(); // réseau lent : l'ancienne copie peut revenir, on revérifie au prochain passage
+      if(n.ok && date(n) > ici){ MAJ.vue = date(n); majApplique(); }
+    }
+  }catch(e){} // hors ligne : on réessaiera
+  MAJ.charge = false;
+}
+// moment : retour dans l'app ou changement de page, le rechargement ne se remarque pas. Sinon on attend quelques secondes sans geste.
+function majApplique(moment){
+  if(!MAJ.vue || !majLibre() || (moment !== true && Date.now() - MAJ.geste < 5000)) return;
+  try{ if(+sessionStorage.getItem('revilou-maj') === MAJ.vue) return; sessionStorage.setItem('revilou-maj', MAJ.vue); sessionStorage.setItem('revilou-maj-dit', '1'); }catch(e){ return; } // un seul rechargement par version
+  store(); location.reload();
+}
+if(location.protocol.startsWith('http')){
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ majApplique(true); majCherche(); } });
+  addEventListener('hashchange', () => majApplique(true));
+  addEventListener('online', majCherche);
+  setInterval(() => { majApplique(); majCherche(); }, 30000); setTimeout(majCherche, 3000);
+  try{ if(sessionStorage.getItem('revilou-maj-dit')){ sessionStorage.removeItem('revilou-maj-dit'); toast('Revilou vient de se mettre à jour.'); } }catch(e){}
+}
 })();
 </script>
 
